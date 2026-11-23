@@ -752,13 +752,16 @@ static void mac_draw_tile_exact(void) {
 
 static void mac_draw_overlay_components(int mid) {
 	// CODE 4:$39C6: of the left tile's pieces only a floor's right piece joins the overlay; the rest (a pillar's side...) stays behind the kid.
-	mac_back_to_mid = mid && tile_left == tiles_1_floor;
+	mac_back_to_mid = mid && (tile_left == tiles_1_floor || tile_left == tiles_25_lattice_pillar);   // (a lattice pillar's right piece is a floor's)
 	mac_draw_left_other_overhang();
 	mac_back_to_mid = 0;
 	mac_draw_left_animated();
 	mac_back_to_mid = mid;
 	mac_draw_current_floor_front(0);
+	// The Mac's first fall frame has the back leg lower than DOS's: a lattice pillar's base (its column and floor wedge) stays behind it.
+	mac_back_to_mid = mid && !(Kid.frame == frame_102_start_fall_1 && curr_tile == tiles_25_lattice_pillar);
 	mac_draw_current_floor_top();
+	mac_back_to_mid = mid;
 	mac_draw_current_animated();
 	mac_back_to_mid = 0;
 }
@@ -1899,8 +1902,42 @@ SDL_Surface* hflip(SDL_Surface* input) {
 	return output;
 }
 
+// A climbing kid's fingers reach a few pixels past a pillar-like tile drawn over him into the floor beside it, which
+// is behind him: that floor's pieces (the tile's right piece, the next floor top) are drawn over its first columns
+// (mac_draw_floor_overlay_exact sets them).
+static int mac_climb_strip_x = -1, mac_climb_strip_ids[2], mac_climb_strip_anchor_y[2];
+
+static void mac_draw_climb_finger_strip(const midtable_type* item, image_type* mask) {
+	short mx, my;
+	if (!get_native_image_origin(mask, &mx, &my) || item->physical_x + mx + 64 != mac_climb_strip_x) return;
+	int view_y = MAC_VIEW_DY * 2;
+	image_type* top = mac_climb_strip_ids[1] ? get_image(id_chtab_6_environment, mac_climb_strip_ids[1] - 1) : NULL;
+	short tx, ty;
+	if (top == NULL || !get_native_image_origin(top, &tx, &ty)) return;
+	// From 3 rows below the floor's far edge: his head, lying on the floor, may reach over that edge.
+	int strip_top = mac_climb_strip_anchor_y[1] * 2 - ty + view_y + 6;
+	SDL_Rect saved_clip, strip_clip;
+	SDL_Rect strip = {mac_climb_strip_x, strip_top, 4, item->physical_y + view_y + mask->h - strip_top};
+	SDL_GetSurfaceClipRect(current_target_surface, &saved_clip);
+	if (!SDL_GetRectIntersection(&saved_clip, &strip, &strip_clip)) return;
+	SDL_SetSurfaceClipRect(current_target_surface, &strip_clip);
+	for (int i = 0; i < 2; i++) {
+		short px, py;
+		image_type* piece = mac_climb_strip_ids[i] ? get_image(id_chtab_6_environment, mac_climb_strip_ids[i] - 1) : NULL;
+		if (piece != NULL && is_native_resolution_image(piece) && get_native_image_origin(piece, &px, &py)) {
+			draw_native_image_physical_blit(piece, mac_climb_strip_x - px, mac_climb_strip_anchor_y[i] * 2 - py + view_y,
+			                               blitters_10h_transp);
+		}
+	}
+	SDL_SetSurfaceClipRect(current_target_surface, &saved_clip);
+}
+
 static void mac_draw_climb_mask_edge(const midtable_type* item, image_type* mask) {
 	if (!uses_mac_graphics() || item->chtab_id != id_chtab_6_environment) return;
+	if (mac_climb_strip_x >= 0 && item->id == 0x5C - 1 && Kid.frame >= frame_141_climbing_7 && Kid.frame <= frame_144_climbing_10) {
+		mac_draw_climb_finger_strip(item, mask);
+		return;
+	}
 	int first_row = 0;
 	switch (item->id) {
 		case 0x14: // res221, frame 138: retain the four rows touching the elbow.
@@ -2364,6 +2401,13 @@ static void mac_expand_background_redraws(void) {
 			if (edge && get_native_image_origin(edge, &ox, &oy) && ox > 0)
 				redraw_frames_full[pos + 1] = MAX(redraw_frames_full[pos + 1], 1);
 		}
+		// The Mac's falling kid reaches further right than DOS's: past a lattice pillar's edge the next tile's floor
+		// (with the pillar's right piece) goes over him too.
+		byte left, unused_left;
+		get_tile_to_draw(drawn_room, col - 1, drawn_row, &left, &unused_left, tiles_20_wall);
+		if (tile == tiles_25_lattice_pillar && left == tiles_0_empty && redraw_frames2[pos] && Kid.room == drawn_room &&
+		    Kid.frame > frame_102_start_fall_1 && Kid.frame <= frame_106_fall)
+			redraw_frames2[pos + 1] = MAX(redraw_frames2[pos + 1], 1);
 	}
 	mac_redraw_wall_face_neighbours();
 }
@@ -2532,6 +2576,24 @@ static void mac_draw_floor_overlay_exact(void) {
 	    curr_tile != tiles_5_stuck &&
 	    curr_tile != tiles_19_torch) {
 		// As in draw_floor_overlay: other tiles (gates, loose floors, buttons...) are drawn over the climbing kid.
+		mac_climb_strip_x = -1;
+		byte right_tile, right_modifier;
+		mac_floor_state_type right_state;
+		if (curr_tile == tiles_25_lattice_pillar && Kid.frame >= frame_141_climbing_7 && Kid.frame <= frame_144_climbing_10 && drawn_col < 9 &&
+		    get_tile_to_draw(drawn_room, drawn_col + 1, drawn_row, &right_tile, &right_modifier, tiles_0_empty) < COUNT(tile_table) &&
+		    right_tile != tiles_20_wall) {
+			// (in the order the next tile draws them: this tile's right piece as its left overhang, then its floor top)
+			mac_climb_strip_ids[0] = tile_table[curr_tile].right_id;
+			mac_climb_strip_anchor_y[0] = draw_main_y + 1 + MAC_FLOOR_TOP_ANCHOR + tile_table[curr_tile].right_y;
+			if (mac_get_floor_state(right_tile, right_modifier, &right_state)) {
+				mac_climb_strip_ids[1] = right_state.base_id;
+				mac_climb_strip_anchor_y[1] = draw_main_y + 1 + right_state.base_anchor_y;
+			} else {
+				mac_climb_strip_ids[1] = tile_table[right_tile].base_id;
+				mac_climb_strip_anchor_y[1] = draw_main_y + 1 + MAC_FLOOR_TOP_ANCHOR + tile_table[right_tile].base_y;
+			}
+			mac_climb_strip_x = (draw_xh * 8 + 32) * 2;
+		}
 		mac_draw_other_overlay_exact();
 		return;
 	}

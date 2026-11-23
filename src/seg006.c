@@ -1802,7 +1802,9 @@ void clip_char() {
 				if (clip_row == 1 ||
 					(clip_y < obj_y && clip_y - 15 < char_top_y)
 				) {
-					obj_clip_top = char_top_y = clip_y;
+					char_top_y = clip_y;
+					// (the Mac does not clip its first fall frame)
+					if (!(uses_mac_graphics() && frame == frame_102_start_fall_1)) obj_clip_top = clip_y;
 				}
 			}
 		}
