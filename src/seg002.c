@@ -116,6 +116,8 @@ void enter_guard() {
 #else
 	if (guard_tile >= 30) {
 		if (!fixes->fix_offscreen_guards_disappearing) return;
+		// A guard who followed the kid in is already here; pulling in another one would overwrite him.
+		if (Guard.direction != dir_56_none && Guard.room == drawn_room) return;
 
 		// try to see if there are offscreen guards in the left and right rooms that might be visible from this room
 		short left_guard_tile = 31;

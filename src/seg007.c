@@ -1325,6 +1325,20 @@ void check_loose_fall_on_guard() {
 }
 #endif
 
+#ifdef USE_ALL_GATE_SOUNDS
+// Is a gate opening now? Its sound plays only every other frame, and may come later in trobs[] than a closing gate.
+static bool is_gate_opening(void) {
+	for (int index = 0; index < trobs_count; ++index) {
+		trob_type* other = &trobs[index];
+		if (other->room < 1 || other->room > ROOMCOUNT || other->tilepos >= 30) continue;
+		if (other->room == trob.room && other->tilepos == trob.tilepos) continue; // (its own entry: not updated yet)
+		bool opening = other->type == 1 || other->type == 2;
+		if (opening && (level.fg[(other->room - 1) * 30 + other->tilepos] & 0x1F) == tiles_4_gate) return true;
+	}
+	return false;
+}
+#endif
+
 // seg007:1669
 void play_door_sound_if_visible(int sound_id) {
 	word tilepos = trob.tilepos;
@@ -1354,7 +1368,7 @@ void play_door_sound_if_visible(int sound_id) {
 		bool gate_sound_playing = check_sound_playing() &&
 		                          (current_sound == sound_4_gate_closing || current_sound == sound_5_gate_opening);
 		bool gate_sound_queued = next_sound == sound_4_gate_closing || next_sound == sound_5_gate_opening;
-		has_sound = !gate_sound_playing && !gate_sound_queued;
+		has_sound = !gate_sound_playing && !gate_sound_queued && !is_gate_opening();
 	}
 #endif
 	if (has_sound) {
