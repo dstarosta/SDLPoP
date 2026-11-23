@@ -59,6 +59,13 @@ sound_src_type sound_src_now(void) {
 		src.room = curmob.room;
 		src.x = curmob.xh * 8 + 16;
 		src.y = curmob.y;
+	} else if (sound_src_from == sound_src_from_sword && sound_src_sword != NULL) {
+		const char_type* who = sound_src_sword;
+		src.room = who->room;
+		if (!sword_screen_x(who, &src.x)) {
+			src.x = (who->x - 58) * 32 / 14; // (no sword drawn: the one holding it)
+		}
+		src.y = who->y - 32;
 	} else {
 		src.room = Char.room;
 		src.x = (Char.x - 58) * 32 / 14; // (x_bump: column 0 starts at 58, 14 per column)

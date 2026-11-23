@@ -2146,6 +2146,28 @@ void add_sword_to_objtable() {
 	}
 }
 
+#ifdef USE_POSITIONAL_STEREO
+// The screen x of the middle of who's sword as DOS draws it (its table and widths, in either graphics): 1, else 0.
+int sword_screen_x(const char_type* who, short* x) {
+	char_type saved_char = Char;
+	frame_type saved_frame = cur_frame;
+	Char = *who;
+	load_frame();
+	short sword_frame = cur_frame.sword & 0x3F;
+	int found = 0;
+	if (sword_frame && sword_tbl[sword_frame].id != 0xFF) {
+		int width = dos_image_width(get_image(id_chtab_0_sword, sword_tbl[sword_frame].id));
+		int dx = Char.direction < dir_0_right ? -sword_tbl[sword_frame].x : sword_tbl[sword_frame].x;
+		int base = calc_screen_x_coord((char_dx_forward(cur_frame.dx) << 1) - 116) + dx;
+		*x = (short)(Char.direction < dir_0_right ? base + width / 2 : base - width / 2); // (facing right: mirrored, left of it)
+		found = width > 0;
+	}
+	Char = saved_char;
+	cur_frame = saved_frame;
+	return found;
+}
+#endif
+
 // seg006:1827
 void control_guard_inactive() {
 	if (Char.frame == frame_166_stand_inactive && control_down == CONTROL_HELD) {

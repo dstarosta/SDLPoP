@@ -44,6 +44,7 @@ void set_health_life(void);
 void draw_hp(void);
 void do_delta_hp(void);
 void play_sound(int sound_id);
+void play_sound_from_sword(const char_type* who, int sound_id);
 void play_next_sound(void);
 void check_sword_vs_sword(void);
 void load_chtab_from_file(int chtab_id,int resource,const char* filename,int palette_bits);
@@ -357,6 +358,9 @@ void load_obj(void);
 void draw_hurt_splash(void);
 void check_killed_shadow(void);
 void add_sword_to_objtable(void);
+#ifdef USE_POSITIONAL_STEREO
+int sword_screen_x(const char_type* who, short* x);
+#endif
 void control_guard_inactive(void);
 int char_opp_dist(void);
 void inc_curr_row(void);

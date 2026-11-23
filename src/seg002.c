@@ -1022,7 +1022,7 @@ void hurt_by_sword() {
 		Char.fall_y = 0;
 	}
 	// sound 13: Kid hurt (by sword), sound 12: Guard hurt (by sword)
-	play_sound(Char.charid == charid_0_kid ? sound_13_kid_hurt : sound_12_guard_hurt);
+	play_sound_from_sword(Char.charid == charid_0_kid ? &Guard : &Kid, Char.charid == charid_0_kid ? sound_13_kid_hurt : sound_12_guard_hurt); // (from the sword that hit)
 	play_seq();
 }
 

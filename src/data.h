@@ -769,6 +769,7 @@ extern byte jaffar_meeting_played INIT(= 0); // the level 13 meeting music has p
 extern byte enable_positional_stereo INIT(= 1);
 extern byte positional_stereo_possible INIT(= 1); // only with the digitized sounds (not with "stdsnd")
 extern byte sound_src_from INIT(= sound_src_from_char); // whose place play_sound gives a sound
+extern const char_type* sound_src_sword INIT(= NULL); // (sound_src_from_sword) whose sword: the hits and the clangs
 extern sound_src_type sound_start_src; // the source of the sound being started
 #endif
 extern fixes_options_type fixes_saved;

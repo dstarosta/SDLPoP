@@ -414,6 +414,7 @@ enum sound_src_from_type {
 	sound_src_from_char = 0,
 	sound_src_from_trob = 1,
 	sound_src_from_mob = 2,
+	sound_src_from_sword = 3, // sound_src_sword's sword
 };
 typedef struct sound_src_type {
 	byte kind;

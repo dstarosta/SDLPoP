@@ -1686,6 +1686,20 @@ void play_sound(int sound_id) {
     }
 }
 
+// play_sound, heard from who's sword (positional stereo: the hits and the clangs)
+void play_sound_from_sword(const char_type* who, int sound_id) {
+#ifdef USE_POSITIONAL_STEREO
+    byte from = sound_src_from;
+    sound_src_from = sound_src_from_sword;
+    sound_src_sword = who;
+    play_sound(sound_id);
+    sound_src_from = from;
+#else
+    (void)who;
+    play_sound(sound_id);
+#endif
+}
+
 // seg000:1304
 void play_next_sound() {
     if (next_sound >= 0) {
@@ -1708,7 +1722,7 @@ void play_next_sound() {
 // seg000:1353
 void check_sword_vs_sword() {
     if (Kid.frame == 167 || Guard.frame == 167) {
-        play_sound(sound_10_sword_vs_sword); // sword vs. sword
+        play_sound_from_sword(Kid.frame == 167 ? &Kid : &Guard, sound_10_sword_vs_sword); // sword vs. sword (from the blocking sword)
     }
 }
 
