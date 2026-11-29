@@ -137,12 +137,14 @@ See their contents for license information.
 * `sblaster` -- Use digital sounds and Adlib/Sound Blaster MIDI sounds (Disables MT-32 MIDI emulation).
 * `ega` -- Show the game in 16 colors, as on an EGA card. Needs EDUNGEON.DAT and EPALACE.DAT from the original game, in the game's folder or in `data/`.
 * `cga` -- Show the game in 4 colors, as on a CGA card. Needs CDUNGEON.DAT and CPALACE.DAT from the original game, in the game's folder or in `data/`.
+* `herc` or `hga` -- Show the game as on a Hercules card and its amber monochrome monitor. With `use_correct_aspect_ratio` on, the window shows the card's whole 720x348 screen at 4:3, with the picture in its middle; with it off, the picture fills the window. Needs the same files as `cga`.
 
-`ega` and `cga` work only with the DOS graphics; with the Mac or SNES graphics they are ignored.
+`ega`, `cga` and `herc` work only with the DOS graphics; with the Mac or SNES graphics they are ignored.
 
 **The following don't exist in the original game:**
 
 * `cga2` -- Like `cga`, with other colors: gray, red and white instead of cyan, magenta and white.
+* `herc2` -- Like `herc`, on a green monitor.
 
 * `full` -- Run in full screen mode.
 * `record` -- Start recording immediately. (See the Replays section.)

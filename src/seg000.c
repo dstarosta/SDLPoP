@@ -1989,17 +1989,22 @@ int parse_grmode() {
     return graphics_mode;
 }
 
-// The original's "ega" and "cga" options (cga2 chooses other CGA colours), for the DOS graphics only.
+// The original's "ega", "cga" and "herc"/"hga" options (cga2 and herc2 choose other colours), for the DOS graphics only.
 void update_graphics_mode() {
     static bool missing_reported = false;
     byte mode = gmMcgaVga;
     const char* cga_param = check_param("cga");
+    const char* herc_param = check_param("herc");
     if (check_param("ega") != NULL) {
         mode = gmEga;
     } else if (cga_param != NULL) {
         mode = gmCga;
         int number = atoi(cga_param + strlen("cga"));
         cga_palette = (number >= 2 && number <= cga_palette_count()) ? number - 1 : 0;
+    } else if (herc_param != NULL || check_param("hga") != NULL) {
+        mode = gmHgaHerc;
+        int number = herc_param != NULL ? atoi(herc_param + strlen("herc")) : 0;
+        herc_monitor = (number >= 2 && number <= herc_monitor_count()) ? number - 1 : 0;
     }
     if (uses_mac_graphics() || uses_snes_graphics()) {
         mode = gmMcgaVga;

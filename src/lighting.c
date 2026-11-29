@@ -76,7 +76,8 @@ void init_lighting() {
 // Recreate the lighting overlay based on the torches in the current room.
 // Called when the current room changes.
 void redraw_lighting() {
-	if (!enable_lighting) return;
+	// Hercules reads its dots from exact colours, which the light would blend.
+	if (!enable_lighting || graphics_mode == gmHgaHerc) return;
 	if (lighting_mask == NULL) return;
 	if (curr_room_tiles == NULL) return;
 	if (is_cutscene) return;
@@ -115,7 +116,7 @@ void redraw_lighting() {
 // Copy a part of the lighting overlay onto the screen.
 // Called when the screen is updated.
 void update_lighting(const rect_type* target_rect_ptr) {
-	if (!enable_lighting) return;
+	if (!enable_lighting || graphics_mode == gmHgaHerc) return;
 	if (lighting_mask == NULL) return;
 	if (curr_room_tiles == NULL) return;
 	if (is_cutscene) return;

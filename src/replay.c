@@ -780,6 +780,13 @@ static void dump_validate_frame(void) {
 	if (!SDL_SaveBMP(onscreen_surface_, path)) {
 		sdlperror("dump_validate_frame: SDL_SaveBMP");
 	}
+	if (graphics_mode == gmHgaHerc) {
+		// What the Hercules card shows; no window presents it in validate mode.
+		snprintf_check(path, sizeof(path), "%s/%06d_herc.bmp", param + strlen("dump-frames="), curr_tick);
+		if (!SDL_SaveBMP(make_herc_screen(onscreen_surface_), path)) {
+			sdlperror("dump_validate_frame: SDL_SaveBMP");
+		}
+	}
 	snprintf_check(path, sizeof(path), "%s/%06d_smooth.bmp", param + strlen("dump-frames="), curr_tick);
 	save_smoothed_screen(path);
 }
@@ -800,7 +807,8 @@ void do_replay_move() {
 		if (is_validate_mode) {
 			printf("Replay started in level %d, room %d. Graphics: %s.\n", current_level, drawn_room,
 			       uses_mac_graphics() ? "Mac" : uses_snes_graphics() ? "SNES" :
-			       graphics_mode == gmEga ? "DOS EGA" : graphics_mode == gmCga ? "DOS CGA" : "DOS");
+			       graphics_mode == gmEga ? "DOS EGA" : graphics_mode == gmCga ? "DOS CGA" :
+			       graphics_mode == gmHgaHerc ? "DOS Hercules" : "DOS");
 			print_remaining_time();
 			skipping_replay = 1;
 			replay_seek_target = replay_seek_2_end;

@@ -1236,7 +1236,7 @@ static void convert_image_to_ega(image_type* image, const dat_pal_type* palette)
 				}
 				int entry = 16 * (2 * (y & 1) + (x & 1)) + pixel;
 				int color;
-				if (graphics_mode == gmCga) {
+				if (graphics_mode == gmCga || graphics_mode == gmHgaHerc) {
 					color = (palette->cga[entry >> 2] >> (6 - 2 * (entry & 3))) & 3;
 				} else {
 					color = (entry & 1) ? (palette->ega[entry >> 1] & 0x0F) : (palette->ega[entry >> 1] >> 4);
@@ -1258,7 +1258,11 @@ static void convert_image_to_ega(image_type* image, const dat_pal_type* palette)
 		colors[i].a = SDL_ALPHA_OPAQUE;
 	}
 	for (int color = 0; color < 16; ++color) {
-		if (graphics_mode == gmCga) {
+		if (graphics_mode == gmHgaHerc) {
+			// Markers that make_herc_screen() turns into the colour's two bits.
+			colors[16 + color].r = colors[16 + color].g = colors[16 + color].b = color & 3;
+			colors[16 + color].a = SDL_ALPHA_OPAQUE;
+		} else if (graphics_mode == gmCga) {
 			colors[16 + color] = cga_palettes[cga_palette][color & 3];
 		} else {
 			colors[16 + color] = ega_register_rgb(color);
@@ -1294,7 +1298,7 @@ static image_type* load_dos_image(int resource_id, dat_pal_type* palette) {
 			break;
 	}
 	if (image_data != NULL) free(image_data);
-	if (image != NULL && four_bit && (graphics_mode == gmEga || graphics_mode == gmCga) && palette != NULL) {
+	if (image != NULL && four_bit && (graphics_mode == gmEga || graphics_mode == gmCga || graphics_mode == gmHgaHerc) && palette != NULL) {
 		convert_image_to_ega(image, palette);
 	}
 	if (image != NULL) {
@@ -1308,7 +1312,7 @@ static image_type* load_dos_image(int resource_id, dat_pal_type* palette) {
 
 // seg009:13C4
 void draw_image_transp(image_type* image, image_type* mask, int xpos, int ypos) {
-	if (graphics_mode == gmMcgaVga || graphics_mode == gmEga || graphics_mode == gmCga) {
+	if (graphics_mode == gmMcgaVga || graphics_mode == gmEga || graphics_mode == gmCga || graphics_mode == gmHgaHerc) {
 		draw_image_transp_vga(image, xpos, ypos);
 	} else {
 		// ...
@@ -1387,8 +1391,9 @@ void free_peel(peel_type* peel_ptr) {
 // seg009:182F
 void set_hc_pal() {
 	// stub
-	if (graphics_mode == gmMcgaVga || graphics_mode == gmCga) {
+	if (graphics_mode == gmMcgaVga || graphics_mode == gmCga || graphics_mode == gmHgaHerc) {
 		// CGA text and the flash's background use the 16 CGA colours; images have their own 4.
+		// Hercules turns those 16 into dot patterns (make_herc_screen()).
 		set_pal_arr(0, 16, custom->vga_palette);
 	} else if (graphics_mode == gmEga) {
 		for (int i = 0; i < 16; ++i) {
@@ -3623,9 +3628,103 @@ void draw_overlay(void) {
 	}
 }
 
+// The 16 colours' dot patterns on Hercules: one byte per line & 3 (PRINCE.EXE 1.0's table, file 0x1D07D).
+static const byte herc_patterns[16][4] = {
+	{0x00, 0x00, 0x00, 0x00}, {0x66, 0x99, 0x66, 0x99}, {0xEE, 0xBB, 0xEE, 0xBB}, {0xDD, 0x77, 0xDD, 0x77},
+	{0x33, 0xCC, 0x33, 0xCC}, {0x44, 0x11, 0x44, 0x11}, {0x88, 0x22, 0x88, 0x22}, {0x55, 0xAA, 0x55, 0xAA},
+	{0x66, 0x66, 0x66, 0x66}, {0x55, 0x55, 0x55, 0x55}, {0xAA, 0xFF, 0xAA, 0xFF}, {0xBB, 0xBB, 0xBB, 0xBB},
+	{0xAA, 0xAA, 0xAA, 0xAA}, {0x55, 0xFF, 0x55, 0xFF}, {0x77, 0x77, 0x77, 0x77}, {0xFF, 0xFF, 0xFF, 0xFF},
+};
+// The monitor's colour: amber (herc), green (herc2).
+static const SDL_Color herc_monitor_colors[] = {{0xD2, 0x82, 0x00, 0xFF}, {0x41, 0xFF, 0x00, 0xFF}};
+static SDL_Surface* herc_surface = NULL;
+static SDL_Texture* herc_texture = NULL;
+extern rgb_type palette[256];
+
+int herc_monitor_count(void) {
+	return COUNT(herc_monitor_colors);
+}
+
+static int nearest_hc_color(int r, int g, int b) {
+	int best = 0, best_distance = INT_MAX;
+	for (int i = 0; i < 16; ++i) {
+		int dr = r - (palette[i].r << 2), dg = g - (palette[i].g << 2), db = b - (palette[i].b << 2);
+		int distance = dr * dr + dg * dg + db * db;
+		if (distance < best_distance) {
+			best_distance = distance;
+			best = i;
+		}
+	}
+	return best;
+}
+
+// The Hercules screen: the 320x200 picture centred on the card's 720x348 dots, 2 dots per pixel. An image pixel's
+// marker colour (0..3, see convert_image_to_ega()) shows its two bits; any other colour its pattern of the 16.
+SDL_Surface* make_herc_screen(SDL_Surface* surface) {
+	if (herc_surface == NULL) {
+		herc_surface = SDL_CreateSurface(HERC_WIDTH, HERC_HEIGHT, SDL_PIXELFORMAT_RGB24);
+		if (herc_surface == NULL) {
+			sdlperror("make_herc_screen: SDL_CreateSurface");
+			quit(1);
+		}
+	}
+	SDL_FillSurfaceRect(herc_surface, NULL, 0);
+	const SDL_PixelFormatDetails* format = SDL_GetPixelFormatDetails(surface->format);
+	SDL_Palette* surface_palette = SDL_GetSurfacePalette(surface);
+	SDL_Color lit = herc_monitor_colors[herc_monitor];
+	if (!SDL_LockSurface(surface) || !SDL_LockSurface(herc_surface)) {
+		sdlperror("make_herc_screen: SDL_LockSurface");
+		quit(1);
+	}
+	int bytes = format->bytes_per_pixel;
+	for (int y = 0; y < 200 && y < surface->h; ++y) {
+		const byte* row = (const byte*)surface->pixels + y * surface->pitch;
+		byte* out = (byte*)herc_surface->pixels + (HERC_TOP + y) * herc_surface->pitch;
+		for (int x = 0; x < 320 && x < surface->w; ++x) {
+			Uint32 pixel = 0;
+			memcpy(&pixel, row + x * bytes, bytes);
+			Uint8 r, g, b;
+			SDL_GetRGB(pixel, format, surface_palette, &r, &g, &b);
+			int dot_x = HERC_LEFT + 2 * x;
+			int dots;
+			if (r == g && g == b && r <= 3) {
+				dots = r;
+			} else {
+				byte pattern = herc_patterns[nearest_hc_color(r, g, b)][(HERC_TOP + y) & 3];
+				dots = ((pattern >> (7 - (dot_x & 7))) & 1) << 1 | ((pattern >> (6 - (dot_x & 7))) & 1);
+			}
+			for (int dot = 0; dot < 2; ++dot) {
+				if (dots & (2 >> dot)) {
+					byte* p = out + (dot_x + dot) * 3;
+					p[0] = lit.r;
+					p[1] = lit.g;
+					p[2] = lit.b;
+				}
+			}
+		}
+	}
+	SDL_UnlockSurface(herc_surface);
+	SDL_UnlockSurface(surface);
+	return herc_surface;
+}
+
 void update_screen() {
 	draw_overlay();
 	SDL_Surface* surface = get_final_surface();
+	if (graphics_mode == gmHgaHerc && renderer_ != NULL) {
+		make_herc_screen(surface);
+		if (herc_texture == NULL) {
+			herc_texture = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, HERC_WIDTH, HERC_HEIGHT);
+			SDL_SetTextureScaleMode(herc_texture, SDL_SCALEMODE_NEAREST);
+		}
+		SDL_UpdateTexture(herc_texture, NULL, herc_surface->pixels, herc_surface->pitch);
+		SDL_RenderClear(renderer_);
+		// 4:3 shows the card's whole screen, as on its monitor; otherwise the picture fills the window.
+		SDL_FRect picture = {HERC_LEFT, HERC_TOP, 640, 200};
+		SDL_RenderTexture(renderer_, herc_texture, use_correct_aspect_ratio ? NULL : &picture, NULL);
+		SDL_RenderPresent(renderer_);
+		return;
+	}
 	init_scaling();
 	if (get_scaling_type() == SCALING_FUZZY) {
 		// Make "fuzzy pixels" like DOSBox does:
@@ -4871,7 +4970,7 @@ void fade_in_2(surface_type* source_surface, int which_rows) {
 			do_paused();
 		}
 		pal_restore_free_fadein(palette_buffer);
-	} else if (graphics_mode == gmEga || graphics_mode == gmCga) {
+	} else if (graphics_mode == gmEga || graphics_mode == gmCga || graphics_mode == gmHgaHerc) {
 		ega_wipe(source_surface);
 	} else {
 		// ...
@@ -4987,7 +5086,7 @@ void fade_out_2(int rows) {
 			do_paused();
 		}
 		pal_restore_free_fadeout(palette_buffer);
-	} else if (graphics_mode == gmEga || graphics_mode == gmCga) {
+	} else if (graphics_mode == gmEga || graphics_mode == gmCga || graphics_mode == gmHgaHerc) {
 		ega_wipe(NULL);
 	} else {
 		// ...

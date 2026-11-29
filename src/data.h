@@ -127,6 +127,8 @@ extern byte graphics_mode INIT(= 0);
 extern int ega_title_frame_register INIT(= -1);
 // The CGA colours in use: 0 is the original's; the cga2 option chooses 1.
 extern int cga_palette INIT(= 0);
+// The Hercules monitor's colour: 0 amber (herc, hga), 1 green (herc2).
+extern int herc_monitor INIT(= 0);
 // data:2BA6
 #define VGA_PALETTE_DEFAULT { \
 		{0x00, 0x00, 0x00},\

@@ -538,6 +538,8 @@ void sdlperror(const char* header);
 bool file_exists(const char* filename);
 bool dat_file_exists(const char* filename);
 int cga_palette_count(void);
+int herc_monitor_count(void);
+SDL_Surface* make_herc_screen(SDL_Surface* surface);
 #define locate_file(filename) locate_file_(filename, alloca(POP_MAX_PATH), POP_MAX_PATH)
 #define locate_save_file(filename) locate_save_file_(filename, alloca(POP_MAX_PATH), POP_MAX_PATH)
 const char* locate_file_(const char* filename, char* path_buffer, int buffer_size);

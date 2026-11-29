@@ -905,8 +905,8 @@ int fade_in_1() {
 		draw_rect(&screen_rect, color_0_black);
 		current_target_surface = old_target;
 		ega_wipe(offscreen_surface);
-	} else if (graphics_mode == gmCga) {
-		// CGA shows the first frame, then wipes it in over itself.
+	} else if (graphics_mode == gmCga || graphics_mode == gmHgaHerc) {
+		// CGA and Hercules show the first frame, then wipe it in over itself.
 		proc_cutscene_frame(1);
 		ega_wipe(offscreen_surface);
 	} else {
@@ -936,7 +936,7 @@ int fade_out_1() {
 			}
 		} while (interrupted == 0);
 		is_global_fading = 0;
-	} else if (graphics_mode == gmEga || graphics_mode == gmCga) {
+	} else if (graphics_mode == gmEga || graphics_mode == gmCga || graphics_mode == gmHgaHerc) {
 		ega_wipe(NULL);
 	} else {
 		// ...

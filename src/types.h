@@ -214,6 +214,12 @@ enum grmodes {
 	gmMcgaVga = 5
 };
 
+// The Hercules card's screen in dots, and where the game's 320x200 picture (2 dots per pixel) sits on it.
+#define HERC_WIDTH 720
+#define HERC_HEIGHT 348
+#define HERC_LEFT 40
+#define HERC_TOP 74
+
 enum sound_modes {
 	smAuto = 0,
 	smAdlib = 1,

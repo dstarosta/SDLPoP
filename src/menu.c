@@ -1234,8 +1234,16 @@ void read_mouse_state(void) {
 	// logical presentation scale. Use SDL_RenderCoordinatesFromWindow instead.
 	float lx, ly;
 	SDL_RenderCoordinatesFromWindow(renderer_, raw_x, raw_y, &lx, &ly);
-	mouse_x = (int)(lx / logical_scale_x + 0.5f);
-	mouse_y = (int)(ly / logical_scale_y + 0.5f);
+	if (graphics_mode == gmHgaHerc && use_correct_aspect_ratio) {
+		// The window shows the card's whole screen; the picture is a part of it.
+		float dot_x = lx * HERC_WIDTH / logical_width;
+		float line = ly * HERC_HEIGHT / logical_height;
+		mouse_x = (int)((dot_x - HERC_LEFT) / 2);
+		mouse_y = (int)(line - HERC_TOP);
+	} else {
+		mouse_x = (int)(lx / logical_scale_x + 0.5f);
+		mouse_y = (int)(ly / logical_scale_y + 0.5f);
+	}
 	mouse_moved = (last_mouse_x != mouse_x || last_mouse_y != mouse_y);
 }
 
