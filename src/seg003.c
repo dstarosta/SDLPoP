@@ -288,7 +288,8 @@ void redraw_screen(int drawing_different_room) {
 	if (is_blind_mode) {
 		draw_rect(&rect_top, color_0_black);
 	} else {
-		if (curr_guard_color) {
+		// Guard colours are VGA only; a savestate from VGA brings its colour into EGA too.
+		if (graphics_mode == gmMcgaVga && curr_guard_color) {
 			// Moved *before* drawings.
 			set_chtab_palette(chtab_addrs[id_chtab_5_guard], &guard_palettes[0x30 * curr_guard_color - 0x30], 0x10);
 		}

@@ -124,11 +124,14 @@ void play_both_seq() {
 	play_opp_seq();
 }
 
+// The EGA fade_in_1() draws the first frame while the screen is still black.
+static bool cutscene_frame_hidden = false;
+
 // seg001:00E6
 void draw_proom_drects() {
 	draw_princess_room_bg();
 #ifdef USE_FADE
-	if (!is_global_fading) {
+	if (!is_global_fading && !cutscene_frame_hidden) {
 #endif
 	while (drects_count) {
 		drects_count--;
@@ -586,6 +589,8 @@ void do_flash(short color) {
 			set_timer_length(timer_2, 2);
 			set_bg_attr(0, color);
 			if (color != 0) do_simple_wait(timer_2); // give some time to show the flash
+		} else if (graphics_mode == gmEga) {
+			set_bg_attr(0, color);
 		} else {
 			// ...
 		}
@@ -602,7 +607,7 @@ void delay_ticks(Uint32 ticks) {
 // seg001:0981
 void remove_flash() {
 	// stub
-	if (graphics_mode == gmMcgaVga) {
+	if (graphics_mode == gmMcgaVga || graphics_mode == gmEga) {
 		set_bg_attr(0, 0);
 	} else {
 		// ...
@@ -890,6 +895,16 @@ int fade_in_1() {
 			}
 		} while (interrupted == 0);
 		is_global_fading = 0;
+	} else if (graphics_mode == gmEga) {
+		// The original ignores a key here: the frame is wiped in anyway.
+		cutscene_frame_hidden = true;
+		proc_cutscene_frame(1);
+		cutscene_frame_hidden = false;
+		surface_type* old_target = current_target_surface;
+		current_target_surface = onscreen_surface_;
+		draw_rect(&screen_rect, color_0_black);
+		current_target_surface = old_target;
+		ega_wipe(offscreen_surface);
 	} else {
 		// ...
 	}
@@ -917,6 +932,8 @@ int fade_out_1() {
 			}
 		} while (interrupted == 0);
 		is_global_fading = 0;
+	} else if (graphics_mode == gmEga) {
+		ega_wipe(NULL);
 	} else {
 		// ...
 	}

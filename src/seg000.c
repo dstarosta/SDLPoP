@@ -94,6 +94,8 @@ void pop_main() {
 
     load_mod_options();
     reapply_graphics_setting(); // The mod's own graphics can change the mode.
+    update_ega_mode();
+    set_hc_pal();
 
     // CusPop option
     is_blind_mode = custom->start_in_blind_mode;
@@ -160,6 +162,8 @@ void init_game_main() {
     prandom(1);
     // The splash screen can switch the graphics, so it comes before anything loads with them.
     show_splash(); // added
+    update_ega_mode();
+    set_hc_pal();
     if (graphics_mode == gmMcgaVga) {
         // Guard palettes
         guard_palettes = (byte*) load_from_opendats_alloc(10, "bin", NULL, NULL);
@@ -1981,7 +1985,22 @@ void feather_fall() {
 int parse_grmode() {
     // stub
     set_gr_mode(gmMcgaVga);
-    return gmMcgaVga;
+    update_ega_mode();
+    return graphics_mode;
+}
+
+// The original's "ega" option, for the DOS graphics only: it needs EDUNGEON.DAT and EPALACE.DAT.
+void update_ega_mode() {
+    static bool missing_reported = false;
+    bool want_ega = check_param("ega") != NULL && !uses_mac_graphics() && !uses_snes_graphics();
+    if (want_ega && !(dat_file_exists("EDUNGEON.DAT") && dat_file_exists("EPALACE.DAT"))) {
+        if (!missing_reported) {
+            printf("The ega option needs EDUNGEON.DAT and EPALACE.DAT; using VGA.\n");
+            missing_reported = true;
+        }
+        want_ega = false;
+    }
+    graphics_mode = want_ega ? gmEga : gmMcgaVga;
 }
 
 // seg000:172C
@@ -2421,7 +2440,12 @@ void free_optsnd_chtab() {
 void load_title_images(int bgcolor) {
     mac_story_background_rgb = bgcolor ? 0x100060 : 0x800000;
     dat_type* dathandle = open_dat("TITLE.DAT", 'G');
+    if (graphics_mode == gmEga) {
+        // The EGA story frame: blue or red instead of colour 14.
+        ega_title_frame_register = bgcolor ? 1 : 4;
+    }
     chtab_title40 = load_sprites_from_file(40, 1 << 11, 1);
+    ega_title_frame_register = -1;
     chtab_title50 = load_sprites_from_file(50, 1 << 12, 1);
     close_dat(dathandle);
     if (graphics_mode == gmMcgaVga) {

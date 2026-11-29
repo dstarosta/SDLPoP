@@ -56,6 +56,7 @@ void copy_screen_rect(const rect_type* source_rect_ptr);
 void toggle_upside(void);
 void feather_fall(void);
 int parse_grmode(void);
+void update_ega_mode(void);
 void gen_palace_wall_colors(void);
 void show_title(void);
 void transition_ltr(void);
@@ -535,6 +536,7 @@ image_type* get_image(short chtab_id, int id);
 // SEG009.C
 void sdlperror(const char* header);
 bool file_exists(const char* filename);
+bool dat_file_exists(const char* filename);
 #define locate_file(filename) locate_file_(filename, alloca(POP_MAX_PATH), POP_MAX_PATH)
 #define locate_save_file(filename) locate_save_file_(filename, alloca(POP_MAX_PATH), POP_MAX_PATH)
 const char* locate_file_(const char* filename, char* path_buffer, int buffer_size);
@@ -595,6 +597,7 @@ void free_peel(peel_type *peel_ptr);
 void set_hc_pal(void);
 void flip_not_ega(byte* memory,int height,int stride);
 void flip_screen(surface_type* surface);
+void ega_wipe(surface_type* source_surface);
 void fade_in_2(surface_type* source_surface,int which_rows);
 void fade_out_2(int rows);
 void draw_image_transp_vga(image_type* image,int xpos,int ypos);
