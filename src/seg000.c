@@ -2404,20 +2404,10 @@ void clear_screen_and_sounds() {
     current_level = -1;
 }
 
-// The DAT file or its extracted folder in data/.
-static bool sound_dat_exists(const char* name) {
-    char path[POP_MAX_PATH];
-    snprintf_check(path, sizeof(path), "%s.DAT", name);
-    if (dat_file_exists(path)) return true;
-    snprintf_check(path, sizeof(path), "data/%s", name);
-    return file_exists(locate_file(path));
-}
-
 // seg000:1F7B
 void parse_cmdline_sound() {
     // stub
-    // The effects play on PoP 1.3's instruments 45..74.
-    bool adlib = check_param("adlib") && !check_param("stdsnd") && sound_dat_exists("MT32SND1") && sound_dat_exists("MT32SND2");
+    bool adlib = check_param("adlib") && !check_param("stdsnd") && dat_file_exists("MT32SND1.DAT") && dat_file_exists("MT32SND2.DAT");
     if (adlib) {
         // init_midi() takes the adlib bank in this mode; the effects play on PoP 1.3's instruments 45..74.
         sound_mode = smAdlib;

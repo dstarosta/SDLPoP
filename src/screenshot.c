@@ -94,7 +94,9 @@ void show_result(int result, const char* what) {
 // Save a screenshot.
 void save_screenshot() {
 	make_screenshot_filename();
-	int result = save_surface_as_png(get_final_surface(), screenshot_filename);
+	// Hercules draws its images in marker colours; the card's screen is what the player sees.
+	SDL_Surface* surface = graphics_mode == gmHgaHerc ? make_herc_screen(get_final_surface()) : get_final_surface();
+	int result = save_surface_as_png(surface, screenshot_filename);
 	show_result(result, "screenshot");
 }
 
@@ -623,7 +625,8 @@ again:
 		return;
 	}
 
-	// TODO: Background color for places where there is no room?
+	// Places without a room are black.
+	SDL_FillSurfaceRect(map_surface, NULL, SDL_MapSurfaceRGBA(map_surface, 0, 0, 0, SDL_ALPHA_OPAQUE));
 
 	// TODO: Add an option for displaying all unreachable rooms?
 
@@ -690,6 +693,12 @@ again:
 	*/
 
 	int old_room = drawn_room;
+	// The status bar shows once: under the current room's column, in its lowest room.
+	int status_x = xpos[old_room] - min_x;
+	int status_room = old_room;
+	for (int y = 0; y < map_height; y++) {
+		if (map[y][status_x]) status_room = map[y][status_x];
+	}
 	saving_level_screenshot = true;
 	for (int y=0; y<map_height; y++) {
 		for (int x=0; x<map_width; x++) {
@@ -702,9 +711,8 @@ again:
 
 				if (want_extras) draw_extras();
 
-				// TODO: Hide the status bar, or maybe show some custom text on it?
-
-				SDL_BlitSurface(onscreen_surface_, NULL, map_surface, &dest_rect);
+				SDL_Rect source_rect = {0, 0, onscreen_surface_->w, room == status_room ? onscreen_surface_->h : 189*scale};
+				SDL_BlitSurface(onscreen_surface_, &source_rect, map_surface, &dest_rect);
 			}
 		}
 	}
@@ -713,6 +721,13 @@ again:
 	update_screen(); // Restore the visible frame before the slow PNG write.
 
 	make_screenshot_filename();
+	if (graphics_mode == gmHgaHerc) {
+		SDL_Surface* herc_map = make_herc_image(map_surface);
+		if (herc_map != NULL) {
+			SDL_DestroySurface(map_surface);
+			map_surface = herc_map;
+		}
+	}
 	int result = save_surface_as_png(map_surface, screenshot_filename);
 	show_result(result, "level map");
 

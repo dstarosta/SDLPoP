@@ -447,13 +447,28 @@ static FILE* open_dat_from_root_or_data_dir(const char* filename) {
 	return fp;
 }
 
+// The DAT file or its extracted folder, in the mod or in the game's places, as open_dat() and its loaders find them.
 bool dat_file_exists(const char* filename) {
 	FILE* fp = open_dat_from_root_or_data_dir(filename);
-	if (fp == NULL) {
-		return false;
+	if (fp != NULL) {
+		fclose(fp);
+		return true;
 	}
-	fclose(fp);
-	return true;
+	char folder[POP_MAX_PATH];
+	snprintf_check(folder, sizeof(folder), "%s", filename);
+	size_t len = strlen(folder);
+	if (len >= 4 && strcasecmp(folder + len - 4, ".DAT") == 0) {
+		folder[len - 4] = '\0';
+	}
+	char path[POP_MAX_PATH];
+	if (use_custom_levelset && !skip_mod_data_files) {
+		snprintf_check(path, sizeof(path), "%s/%s", mod_data_path, filename);
+		if (file_exists(path)) return true;
+		snprintf_check(path, sizeof(path), "%s/data/%s", mod_data_path, folder);
+		if (file_exists(locate_file(path))) return true;
+	}
+	snprintf_check(path, sizeof(path), "data/%s", folder);
+	return file_exists(locate_file(path));
 }
 
 int showmessage(char* text, int arg_4, void* arg_0);
@@ -3658,39 +3673,32 @@ static int nearest_hc_color(int r, int g, int b) {
 	return best;
 }
 
-// The Hercules screen: the 320x200 picture centred on the card's 720x348 dots, 2 dots per pixel. An image pixel's
-// marker colour (0..3, see convert_image_to_ega()) shows its two bits; any other colour its pattern of the 16.
-SDL_Surface* make_herc_screen(SDL_Surface* surface) {
-	if (herc_surface == NULL) {
-		herc_surface = SDL_CreateSurface(HERC_WIDTH, HERC_HEIGHT, SDL_PIXELFORMAT_RGB24);
-		if (herc_surface == NULL) {
-			sdlperror("make_herc_screen: SDL_CreateSurface");
-			quit(1);
-		}
-	}
-	SDL_FillSurfaceRect(herc_surface, NULL, 0);
-	const SDL_PixelFormatDetails* format = SDL_GetPixelFormatDetails(surface->format);
-	SDL_Palette* surface_palette = SDL_GetSurfacePalette(surface);
+// Draws width x height pixels of the source as Hercules dots at (left, top) of the RGB24 target, 2 dots per pixel. An
+// image pixel's marker colour (0..3, see convert_image_to_ega()) shows its two bits; any other colour its pattern of the 16.
+static void draw_herc_dots(SDL_Surface* source, int width, int height, SDL_Surface* target, int left, int top) {
+	const SDL_PixelFormatDetails* format = SDL_GetPixelFormatDetails(source->format);
+	SDL_Palette* source_palette = SDL_GetSurfacePalette(source);
 	SDL_Color lit = herc_monitor_colors[herc_monitor];
-	if (!SDL_LockSurface(surface) || !SDL_LockSurface(herc_surface)) {
-		sdlperror("make_herc_screen: SDL_LockSurface");
+	SDL_FillSurfaceRect(target, NULL, 0);
+	if (!SDL_LockSurface(source) || !SDL_LockSurface(target)) {
+		sdlperror("draw_herc_dots: SDL_LockSurface");
 		quit(1);
 	}
 	int bytes = format->bytes_per_pixel;
-	for (int y = 0; y < 200 && y < surface->h; ++y) {
-		const byte* row = (const byte*)surface->pixels + y * surface->pitch;
-		byte* out = (byte*)herc_surface->pixels + (HERC_TOP + y) * herc_surface->pitch;
-		for (int x = 0; x < 320 && x < surface->w; ++x) {
+	for (int y = 0; y < height; ++y) {
+		const byte* row = (const byte*)source->pixels + y * source->pitch;
+		byte* out = (byte*)target->pixels + (top + y) * target->pitch;
+		for (int x = 0; x < width; ++x) {
 			Uint32 pixel = 0;
 			memcpy(&pixel, row + x * bytes, bytes);
 			Uint8 r, g, b;
-			SDL_GetRGB(pixel, format, surface_palette, &r, &g, &b);
-			int dot_x = HERC_LEFT + 2 * x;
+			SDL_GetRGB(pixel, format, source_palette, &r, &g, &b);
+			int dot_x = left + 2 * x;
 			int dots;
 			if (r == g && g == b && r <= 3) {
 				dots = r;
 			} else {
-				byte pattern = herc_patterns[nearest_hc_color(r, g, b)][(HERC_TOP + y) & 3];
+				byte pattern = herc_patterns[nearest_hc_color(r, g, b)][(top + y) & 3];
 				dots = ((pattern >> (7 - (dot_x & 7))) & 1) << 1 | ((pattern >> (6 - (dot_x & 7))) & 1);
 			}
 			for (int dot = 0; dot < 2; ++dot) {
@@ -3703,9 +3711,30 @@ SDL_Surface* make_herc_screen(SDL_Surface* surface) {
 			}
 		}
 	}
-	SDL_UnlockSurface(herc_surface);
-	SDL_UnlockSurface(surface);
+	SDL_UnlockSurface(target);
+	SDL_UnlockSurface(source);
+}
+
+// The Hercules screen: the 320x200 picture centred on the card's 720x348 dots.
+SDL_Surface* make_herc_screen(SDL_Surface* surface) {
+	if (herc_surface == NULL) {
+		herc_surface = SDL_CreateSurface(HERC_WIDTH, HERC_HEIGHT, SDL_PIXELFORMAT_RGB24);
+		if (herc_surface == NULL) {
+			sdlperror("make_herc_screen: SDL_CreateSurface");
+			quit(1);
+		}
+	}
+	draw_herc_dots(surface, MIN(surface->w, 320), MIN(surface->h, 200), herc_surface, HERC_LEFT, HERC_TOP);
 	return herc_surface;
+}
+
+// A new surface (the caller frees it) with the whole picture as Hercules dots, twice as wide.
+SDL_Surface* make_herc_image(SDL_Surface* surface) {
+	SDL_Surface* image = SDL_CreateSurface(2 * surface->w, surface->h, SDL_PIXELFORMAT_RGB24);
+	if (image != NULL) {
+		draw_herc_dots(surface, surface->w, surface->h, image, 0, 0);
+	}
+	return image;
 }
 
 void update_screen() {
