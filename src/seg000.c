@@ -1989,7 +1989,7 @@ int parse_grmode() {
     return graphics_mode;
 }
 
-// The original's "ega", "cga" and "herc"/"hga" options (cga2 and herc2 choose other colours), for the DOS graphics only.
+// The original's "ega", "tga", "cga" and "herc"/"hga" options (cga2 and herc2 choose other colours), for the DOS graphics only.
 void update_graphics_mode() {
     static bool missing_reported = false;
     byte mode = gmMcgaVga;
@@ -1997,6 +1997,8 @@ void update_graphics_mode() {
     const char* herc_param = check_param("herc");
     if (check_param("ega") != NULL) {
         mode = gmEga;
+    } else if (check_param("tga") != NULL) {
+        mode = gmTga;
     } else if (cga_param != NULL) {
         mode = gmCga;
         int number = atoi(cga_param + strlen("cga"));
@@ -2009,7 +2011,7 @@ void update_graphics_mode() {
     if (uses_mac_graphics() || uses_snes_graphics()) {
         mode = gmMcgaVga;
     }
-    const char* prefix = (mode == gmEga) ? "E" : "C";
+    const char* prefix = (mode == gmEga || mode == gmTga) ? "E" : "C";
     char dungeon[16], palace[16];
     snprintf(dungeon, sizeof(dungeon), "%sDUNGEON.DAT", prefix);
     snprintf(palace, sizeof(palace), "%sPALACE.DAT", prefix);
@@ -2460,7 +2462,7 @@ void free_optsnd_chtab() {
 void load_title_images(int bgcolor) {
     mac_story_background_rgb = bgcolor ? 0x100060 : 0x800000;
     dat_type* dathandle = open_dat("TITLE.DAT", 'G');
-    if (graphics_mode == gmEga) {
+    if (graphics_mode == gmEga || graphics_mode == gmTga) {
         // The EGA story frame: blue or red instead of colour 14.
         ega_title_frame_register = bgcolor ? 1 : 4;
     }
@@ -2624,7 +2626,7 @@ static void switch_graphics_from_splash(byte setting) {
 }
 
 void show_splash() {
-    if (!enable_info_screen || start_level >= 0) return;
+    if (!enable_info_screen || start_level >= 0 || graphics_option() != 0) return;
     static const char press_text[] = "Press any key - continue, Esc - quit";
     char keys_text[256] = "";
     int key_lines = 0;

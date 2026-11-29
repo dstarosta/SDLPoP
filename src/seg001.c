@@ -589,7 +589,7 @@ void do_flash(short color) {
 			set_timer_length(timer_2, 2);
 			set_bg_attr(0, color);
 			if (color != 0) do_simple_wait(timer_2); // give some time to show the flash
-		} else if (graphics_mode == gmEga || graphics_mode == gmCga) {
+		} else if (graphics_mode == gmEga || graphics_mode == gmTga || graphics_mode == gmCga) {
 			set_bg_attr(0, color);
 		} else {
 			// ...
@@ -607,7 +607,7 @@ void delay_ticks(Uint32 ticks) {
 // seg001:0981
 void remove_flash() {
 	// stub
-	if (graphics_mode == gmMcgaVga || graphics_mode == gmEga || graphics_mode == gmCga) {
+	if (graphics_mode == gmMcgaVga || graphics_mode == gmEga || graphics_mode == gmTga || graphics_mode == gmCga) {
 		set_bg_attr(0, 0);
 	} else {
 		// ...
@@ -895,7 +895,7 @@ int fade_in_1() {
 			}
 		} while (interrupted == 0);
 		is_global_fading = 0;
-	} else if (graphics_mode == gmEga) {
+	} else if (graphics_mode == gmEga || graphics_mode == gmTga) {
 		// The original ignores a key here: the frame is wiped in anyway.
 		cutscene_frame_hidden = true;
 		proc_cutscene_frame(1);
@@ -936,10 +936,8 @@ int fade_out_1() {
 			}
 		} while (interrupted == 0);
 		is_global_fading = 0;
-	} else if (graphics_mode == gmEga || graphics_mode == gmCga || graphics_mode == gmHgaHerc) {
-		ega_wipe(NULL);
 	} else {
-		// ...
+		ega_wipe(NULL);
 	}
 #endif
 	// stub

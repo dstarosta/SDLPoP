@@ -75,15 +75,27 @@ static mac_folder_type* mac_folders[MAC_MAX_FOLDERS];
 static int mac_folder_count = 0;
 static bool mac_index_loaded = false;
 
+static const char* graphics_names[] = {"auto", "dos", "mac", "snes"};
+
+// The "dos", "mac" or "snes" option, which also skips the splash screen's choice; 0 without one.
+byte graphics_option(void) {
+	for (int i = 1; i < COUNT(graphics_names); ++i) {
+		if (check_param(graphics_names[i]) != NULL) return (byte)i;
+	}
+	return 0;
+}
+
 void init_mac_graphics(void) {
 	const char* param = check_param("graphics=");
 	if (param != NULL) {
-		static const char* names[] = {"auto", "dos", "mac", "snes"};
-		for (int i = 0; i < COUNT(names); ++i) {
-			if (strcasecmp(param + strlen("graphics="), names[i]) == 0) {
+		for (int i = 0; i < COUNT(graphics_names); ++i) {
+			if (strcasecmp(param + strlen("graphics="), graphics_names[i]) == 0) {
 				graphics_setting = (byte)i;
 			}
 		}
+	}
+	if (graphics_option() != 0) {
+		graphics_setting = graphics_option();
 	}
 	apply_graphics_setting();
 }

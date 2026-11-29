@@ -782,6 +782,7 @@ void init_mt32(void);
 void init_mac_graphics(void);
 bool is_graphics_available(byte setting);
 void apply_graphics_setting(void);
+byte graphics_option(void);
 void reapply_graphics_setting(void);
 void mac_graphics_mod_changed(void);
 bool uses_mac_graphics(void);

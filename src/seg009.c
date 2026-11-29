@@ -1298,7 +1298,7 @@ static image_type* load_dos_image(int resource_id, dat_pal_type* palette) {
 			break;
 	}
 	if (image_data != NULL) free(image_data);
-	if (image != NULL && four_bit && (graphics_mode == gmEga || graphics_mode == gmCga || graphics_mode == gmHgaHerc) && palette != NULL) {
+	if (image != NULL && four_bit && (graphics_mode == gmEga || graphics_mode == gmTga || graphics_mode == gmCga || graphics_mode == gmHgaHerc) && palette != NULL) {
 		convert_image_to_ega(image, palette);
 	}
 	if (image != NULL) {
@@ -1312,7 +1312,7 @@ static image_type* load_dos_image(int resource_id, dat_pal_type* palette) {
 
 // seg009:13C4
 void draw_image_transp(image_type* image, image_type* mask, int xpos, int ypos) {
-	if (graphics_mode == gmMcgaVga || graphics_mode == gmEga || graphics_mode == gmCga || graphics_mode == gmHgaHerc) {
+	if (graphics_mode == gmMcgaVga || graphics_mode == gmEga || graphics_mode == gmTga || graphics_mode == gmCga || graphics_mode == gmHgaHerc) {
 		draw_image_transp_vga(image, xpos, ypos);
 	} else {
 		// ...
@@ -1395,7 +1395,7 @@ void set_hc_pal() {
 		// CGA text and the flash's background use the 16 CGA colours; images have their own 4.
 		// Hercules turns those 16 into dot patterns (make_herc_screen()).
 		set_pal_arr(0, 16, custom->vga_palette);
-	} else if (graphics_mode == gmEga) {
+	} else if (graphics_mode == gmEga || graphics_mode == gmTga) {
 		for (int i = 0; i < 16; ++i) {
 			const rgb_type* color = &custom->vga_palette[ega_register_colors[i]];
 			set_pal(i, color->r, color->g, color->b);
@@ -4970,10 +4970,8 @@ void fade_in_2(surface_type* source_surface, int which_rows) {
 			do_paused();
 		}
 		pal_restore_free_fadein(palette_buffer);
-	} else if (graphics_mode == gmEga || graphics_mode == gmCga || graphics_mode == gmHgaHerc) {
-		ega_wipe(source_surface);
 	} else {
-		// ...
+		ega_wipe(source_surface);
 	}
 }
 
@@ -5086,10 +5084,8 @@ void fade_out_2(int rows) {
 			do_paused();
 		}
 		pal_restore_free_fadeout(palette_buffer);
-	} else if (graphics_mode == gmEga || graphics_mode == gmCga || graphics_mode == gmHgaHerc) {
-		ega_wipe(NULL);
 	} else {
-		// ...
+		ega_wipe(NULL);
 	}
 }
 
