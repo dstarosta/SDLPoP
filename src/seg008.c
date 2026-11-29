@@ -1407,7 +1407,8 @@ void draw_tile_bottom(word arg_0) {
 	switch (curr_tile) {
 		case tiles_20_wall:
 			if (custom->tbl_level_type[current_level] == 0 || (custom->enable_wda_in_palace || uses_snes_graphics()) || graphics_mode != gmMcgaVga) {
-				id = wall_fram_bottom[curr_modifier & 0x7F];
+				// The low 2 bits are the walls beside it; fake-tile bits above them must not index the table.
+				id = wall_fram_bottom[curr_modifier & 3];
 			}
 			chtab_id = id_chtab_7_environmentwall;
 			break;
@@ -1542,7 +1543,7 @@ void draw_tile_fore() {
 			break;
 		case tiles_20_wall:
 			if (custom->tbl_level_type[current_level] == 0 || (custom->enable_wda_in_palace || uses_snes_graphics()) || graphics_mode != gmMcgaVga) {
-				add_foretable(id_chtab_7_environmentwall, wall_fram_main[curr_modifier & 0x7F], draw_xh, 0, draw_main_y, blitters_0_no_transp, 0);
+				add_foretable(id_chtab_7_environmentwall, wall_fram_main[curr_modifier & 3], draw_xh, 0, draw_main_y, blitters_0_no_transp, 0);
 			}
 			if (graphics_mode != gmCga && graphics_mode != gmHgaHerc) {
 				wall_pattern(1, 1);
@@ -2340,7 +2341,15 @@ void load_alter_mod(int tilepos) {
 					*curr_tile_modif |= 1;
 				}
 			} else {
-				*curr_tile_modif = 3;
+				#ifdef USE_FAKE_TILES
+				// CGA sees walls on both sides of every wall; a fake wall says so in its own way.
+				if (tiletype == tiles_1_floor || tiletype == tiles_0_empty) {
+					*curr_tile_modif = 53;
+					break;
+				}
+				#endif
+				// As the original: CGA keeps the "no stripe" bit, so palace walls draw no stray stripes.
+				*curr_tile_modif |= 3;
 			}
 		}
 			break;

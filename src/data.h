@@ -125,6 +125,8 @@ extern word current_level INIT(= -1);
 extern byte graphics_mode INIT(= 0);
 // The register the story frame's colour 14 shows in EGA (load_title_images()); -1 otherwise.
 extern int ega_title_frame_register INIT(= -1);
+// The CGA colours in use: 0 is the original's; the cga2 option chooses 1.
+extern int cga_palette INIT(= 0);
 // data:2BA6
 #define VGA_PALETTE_DEFAULT { \
 		{0x00, 0x00, 0x00},\

@@ -1200,8 +1200,18 @@ static SDL_Color ega_register_rgb(int ega_register) {
 	return result;
 }
 
-// The 4-bit images of the EGA game: pixel p at (x, y) shows nibble 16 * (2 * (y & 1) + (x & 1)) + p of ega[],
-// a 2x2 dither. Image pixel 16 + r is register r; 0 stays transparent.
+// The CGA colours: the original's (BIOS palette 1, bright), then the cga2 option's.
+static const SDL_Color cga_palettes[][4] = {
+	{{0x00, 0x00, 0x00, 0xFF}, {0x55, 0xFF, 0xFF, 0xFF}, {0xFF, 0x55, 0xFF, 0xFF}, {0xFF, 0xFF, 0xFF, 0xFF}},
+	{{0x00, 0x00, 0x00, 0xFF}, {0x8C, 0x8C, 0x9C, 0xFF}, {0xFF, 0x55, 0x55, 0xFF}, {0xFF, 0xFF, 0xFF, 0xFF}},
+};
+
+int cga_palette_count(void) {
+	return COUNT(cga_palettes);
+}
+
+// The 4-bit images of the EGA and CGA games: pixel p at (x, y) shows entry 16 * (2 * (y & 1) + (x & 1)) + p of
+// ega[] (nibbles) or cga[] (2-bit values), a 2x2 dither. Image pixel 16 + c is colour c; 0 stays transparent.
 static void convert_image_to_ega(image_type* image, const dat_pal_type* palette) {
 	if (image->format != SDL_PIXELFORMAT_INDEX8 || !SDL_LockSurface(image)) {
 		return;
@@ -1224,12 +1234,17 @@ static void convert_image_to_ega(image_type* image, const dat_pal_type* palette)
 				if (pixel == 0) {
 					continue;
 				}
-				int nibble = 16 * (2 * (y & 1) + (x & 1)) + pixel;
-				int ega_register = (nibble & 1) ? (palette->ega[nibble >> 1] & 0x0F) : (palette->ega[nibble >> 1] >> 4);
-				if (pixel == 14 && ega_title_frame_register >= 0) {
-					ega_register = ega_title_frame_register;
+				int entry = 16 * (2 * (y & 1) + (x & 1)) + pixel;
+				int color;
+				if (graphics_mode == gmCga) {
+					color = (palette->cga[entry >> 2] >> (6 - 2 * (entry & 3))) & 3;
+				} else {
+					color = (entry & 1) ? (palette->ega[entry >> 1] & 0x0F) : (palette->ega[entry >> 1] >> 4);
+					if (pixel == 14 && ega_title_frame_register >= 0) {
+						color = ega_title_frame_register;
+					}
 				}
-				row[x] = 16 + ega_register;
+				row[x] = 16 + color;
 			}
 		}
 	}
@@ -1242,8 +1257,12 @@ static void convert_image_to_ega(image_type* image, const dat_pal_type* palette)
 	for (int i = 1; i < 16; ++i) {
 		colors[i].a = SDL_ALPHA_OPAQUE;
 	}
-	for (int ega_register = 0; ega_register < 16; ++ega_register) {
-		colors[16 + ega_register] = ega_register_rgb(ega_register);
+	for (int color = 0; color < 16; ++color) {
+		if (graphics_mode == gmCga) {
+			colors[16 + color] = cga_palettes[cga_palette][color & 3];
+		} else {
+			colors[16 + color] = ega_register_rgb(color);
+		}
 	}
 	SDL_Palette* ega_palette = SDL_CreatePalette(32);
 	if (ega_palette != NULL) {
@@ -1275,7 +1294,7 @@ static image_type* load_dos_image(int resource_id, dat_pal_type* palette) {
 			break;
 	}
 	if (image_data != NULL) free(image_data);
-	if (image != NULL && four_bit && graphics_mode == gmEga && palette != NULL) {
+	if (image != NULL && four_bit && (graphics_mode == gmEga || graphics_mode == gmCga) && palette != NULL) {
 		convert_image_to_ega(image, palette);
 	}
 	if (image != NULL) {
@@ -1289,7 +1308,7 @@ static image_type* load_dos_image(int resource_id, dat_pal_type* palette) {
 
 // seg009:13C4
 void draw_image_transp(image_type* image, image_type* mask, int xpos, int ypos) {
-	if (graphics_mode == gmMcgaVga || graphics_mode == gmEga) {
+	if (graphics_mode == gmMcgaVga || graphics_mode == gmEga || graphics_mode == gmCga) {
 		draw_image_transp_vga(image, xpos, ypos);
 	} else {
 		// ...
@@ -1368,7 +1387,8 @@ void free_peel(peel_type* peel_ptr) {
 // seg009:182F
 void set_hc_pal() {
 	// stub
-	if (graphics_mode == gmMcgaVga) {
+	if (graphics_mode == gmMcgaVga || graphics_mode == gmCga) {
+		// CGA text and the flash's background use the 16 CGA colours; images have their own 4.
 		set_pal_arr(0, 16, custom->vga_palette);
 	} else if (graphics_mode == gmEga) {
 		for (int i = 0; i < 16; ++i) {
@@ -4851,7 +4871,7 @@ void fade_in_2(surface_type* source_surface, int which_rows) {
 			do_paused();
 		}
 		pal_restore_free_fadein(palette_buffer);
-	} else if (graphics_mode == gmEga) {
+	} else if (graphics_mode == gmEga || graphics_mode == gmCga) {
 		ega_wipe(source_surface);
 	} else {
 		// ...
@@ -4967,7 +4987,7 @@ void fade_out_2(int rows) {
 			do_paused();
 		}
 		pal_restore_free_fadeout(palette_buffer);
-	} else if (graphics_mode == gmEga) {
+	} else if (graphics_mode == gmEga || graphics_mode == gmCga) {
 		ega_wipe(NULL);
 	} else {
 		// ...

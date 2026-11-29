@@ -56,7 +56,7 @@ void copy_screen_rect(const rect_type* source_rect_ptr);
 void toggle_upside(void);
 void feather_fall(void);
 int parse_grmode(void);
-void update_ega_mode(void);
+void update_graphics_mode(void);
 void gen_palace_wall_colors(void);
 void show_title(void);
 void transition_ltr(void);
@@ -537,6 +537,7 @@ image_type* get_image(short chtab_id, int id);
 void sdlperror(const char* header);
 bool file_exists(const char* filename);
 bool dat_file_exists(const char* filename);
+int cga_palette_count(void);
 #define locate_file(filename) locate_file_(filename, alloca(POP_MAX_PATH), POP_MAX_PATH)
 #define locate_save_file(filename) locate_save_file_(filename, alloca(POP_MAX_PATH), POP_MAX_PATH)
 const char* locate_file_(const char* filename, char* path_buffer, int buffer_size);

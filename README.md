@@ -135,8 +135,14 @@ See their contents for license information.
 * `demo` -- Run in demo mode: only the first two levels will be playable, and quotes from magazine reviews will be displayed.
 * `stdsnd` -- Use PC speaker sounds.
 * `sblaster` -- Use digital sounds and Adlib/Sound Blaster MIDI sounds (Disables MT-32 MIDI emulation).
+* `ega` -- Show the game in 16 colors, as on an EGA card. Needs EDUNGEON.DAT and EPALACE.DAT from the original game, in the game's folder or in `data/`.
+* `cga` -- Show the game in 4 colors, as on a CGA card. Needs CDUNGEON.DAT and CPALACE.DAT from the original game, in the game's folder or in `data/`.
+
+`ega` and `cga` work only with the DOS graphics; with the Mac or SNES graphics they are ignored.
 
 **The following don't exist in the original game:**
+
+* `cga2` -- Like `cga`, with other colors: gray, red and white instead of cyan, magenta and white.
 
 * `full` -- Run in full screen mode.
 * `record` -- Start recording immediately. (See the Replays section.)

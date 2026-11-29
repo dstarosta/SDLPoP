@@ -589,7 +589,7 @@ void do_flash(short color) {
 			set_timer_length(timer_2, 2);
 			set_bg_attr(0, color);
 			if (color != 0) do_simple_wait(timer_2); // give some time to show the flash
-		} else if (graphics_mode == gmEga) {
+		} else if (graphics_mode == gmEga || graphics_mode == gmCga) {
 			set_bg_attr(0, color);
 		} else {
 			// ...
@@ -607,7 +607,7 @@ void delay_ticks(Uint32 ticks) {
 // seg001:0981
 void remove_flash() {
 	// stub
-	if (graphics_mode == gmMcgaVga || graphics_mode == gmEga) {
+	if (graphics_mode == gmMcgaVga || graphics_mode == gmEga || graphics_mode == gmCga) {
 		set_bg_attr(0, 0);
 	} else {
 		// ...
@@ -905,6 +905,10 @@ int fade_in_1() {
 		draw_rect(&screen_rect, color_0_black);
 		current_target_surface = old_target;
 		ega_wipe(offscreen_surface);
+	} else if (graphics_mode == gmCga) {
+		// CGA shows the first frame, then wipes it in over itself.
+		proc_cutscene_frame(1);
+		ega_wipe(offscreen_surface);
 	} else {
 		// ...
 	}
@@ -932,7 +936,7 @@ int fade_out_1() {
 			}
 		} while (interrupted == 0);
 		is_global_fading = 0;
-	} else if (graphics_mode == gmEga) {
+	} else if (graphics_mode == gmEga || graphics_mode == gmCga) {
 		ega_wipe(NULL);
 	} else {
 		// ...

@@ -94,7 +94,7 @@ void pop_main() {
 
     load_mod_options();
     reapply_graphics_setting(); // The mod's own graphics can change the mode.
-    update_ega_mode();
+    update_graphics_mode();
     set_hc_pal();
 
     // CusPop option
@@ -162,7 +162,7 @@ void init_game_main() {
     prandom(1);
     // The splash screen can switch the graphics, so it comes before anything loads with them.
     show_splash(); // added
-    update_ega_mode();
+    update_graphics_mode();
     set_hc_pal();
     if (graphics_mode == gmMcgaVga) {
         // Guard palettes
@@ -1985,22 +1985,37 @@ void feather_fall() {
 int parse_grmode() {
     // stub
     set_gr_mode(gmMcgaVga);
-    update_ega_mode();
+    update_graphics_mode();
     return graphics_mode;
 }
 
-// The original's "ega" option, for the DOS graphics only: it needs EDUNGEON.DAT and EPALACE.DAT.
-void update_ega_mode() {
+// The original's "ega" and "cga" options (cga2 chooses other CGA colours), for the DOS graphics only.
+void update_graphics_mode() {
     static bool missing_reported = false;
-    bool want_ega = check_param("ega") != NULL && !uses_mac_graphics() && !uses_snes_graphics();
-    if (want_ega && !(dat_file_exists("EDUNGEON.DAT") && dat_file_exists("EPALACE.DAT"))) {
+    byte mode = gmMcgaVga;
+    const char* cga_param = check_param("cga");
+    if (check_param("ega") != NULL) {
+        mode = gmEga;
+    } else if (cga_param != NULL) {
+        mode = gmCga;
+        int number = atoi(cga_param + strlen("cga"));
+        cga_palette = (number >= 2 && number <= cga_palette_count()) ? number - 1 : 0;
+    }
+    if (uses_mac_graphics() || uses_snes_graphics()) {
+        mode = gmMcgaVga;
+    }
+    const char* prefix = (mode == gmEga) ? "E" : "C";
+    char dungeon[16], palace[16];
+    snprintf(dungeon, sizeof(dungeon), "%sDUNGEON.DAT", prefix);
+    snprintf(palace, sizeof(palace), "%sPALACE.DAT", prefix);
+    if (mode != gmMcgaVga && !(dat_file_exists(dungeon) && dat_file_exists(palace))) {
         if (!missing_reported) {
-            printf("The ega option needs EDUNGEON.DAT and EPALACE.DAT; using VGA.\n");
+            printf("This graphics option needs %s and %s; using VGA.\n", dungeon, palace);
             missing_reported = true;
         }
-        want_ega = false;
+        mode = gmMcgaVga;
     }
-    graphics_mode = want_ega ? gmEga : gmMcgaVga;
+    graphics_mode = mode;
 }
 
 // seg000:172C
