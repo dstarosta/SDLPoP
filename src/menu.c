@@ -488,7 +488,8 @@ setting_type gameplay_settings[] = {
 				.linked = &fixes_saved.enable_all_gate_sounds, .required = &use_fixes_and_enhancements,
 				.text = "Hear all gates",
 				.explanation = "The closing gates can be heard in every room, not only on the screen (as in Prince of Persia 2).\n"
-						"With positional stereo, a gate further away sounds further away."},
+						"With positional stereo, a gate further away sounds further away.\n"
+						"Only with the digitized sounds (not with the \"stdsnd\" or \"adlib\" command line options)."},
 #endif
 #ifdef USE_FALLING_TILES_KILL_GUARDS
 		{.id = SETTING_ENABLE_FALLING_TILES_KILL_GUARDS, .style = SETTING_STYLE_TOGGLE,

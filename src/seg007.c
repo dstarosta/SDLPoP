@@ -1364,7 +1364,8 @@ void play_door_sound_if_visible(int sound_id) {
 	}
 #ifdef USE_ALL_GATE_SOUNDS
 	// A gate off the screen does not break into a gate sound that plays or is queued (as Prince of Persia 1.5)
-	if (!has_sound && fixes->enable_all_gate_sounds) {
+	// Only with the digitized sounds, whose positional stereo tells a far gate from a near one.
+	if (!has_sound && fixes->enable_all_gate_sounds && (sound_flags & sfDigi)) {
 		bool gate_sound_playing = check_sound_playing() &&
 		                          (current_sound == sound_4_gate_closing || current_sound == sound_5_gate_opening);
 		bool gate_sound_queued = next_sound == sound_4_gate_closing || next_sound == sound_5_gate_opening;
