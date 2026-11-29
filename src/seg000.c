@@ -1074,11 +1074,14 @@ void load_sounds(int first, int last) {
 //	dat_type* digi2_dat = NULL;
     dat_type* digi3_dat = NULL;
     dat_type* midi_dat = NULL;
+    dat_type* mt32_dat = NULL;
     ibm_dat = open_dat("IBM_SND1.DAT", 0);
     if (sound_flags & sfDigi) {
         digi1_dat = open_dat("DIGISND1.DAT", 0);
 //		digi2_dat = open_dat("DIGISND2.DAT", 0);
         digi3_dat = open_dat("DIGISND3.DAT", 0);
+    } else if (sound_mode == smAdlib) {
+        mt32_dat = open_dat("MT32SND1.DAT", 0);
     }
     if (sound_flags & sfMidi) {
         midi_dat = open_dat("MIDISND1.DAT", 0);
@@ -1099,6 +1102,7 @@ void load_sounds(int first, int last) {
         }
     }
     if (midi_dat) close_dat(midi_dat);
+    if (mt32_dat) close_dat(mt32_dat);
     if (digi1_dat) close_dat(digi1_dat);
 //	if (digi2_dat) close_dat(digi2_dat);
     if (digi3_dat) close_dat(digi3_dat);
@@ -1111,9 +1115,12 @@ void load_opt_sounds(int first, int last) {
     dat_type* ibm_dat = NULL;
     dat_type* digi_dat = NULL;
     dat_type* midi_dat = NULL;
+    dat_type* mt32_dat = NULL;
     ibm_dat = open_dat("IBM_SND2.DAT", 0);
     if (sound_flags & sfDigi) {
         digi_dat = open_dat("DIGISND2.DAT", 0);
+    } else if (sound_mode == smAdlib) {
+        mt32_dat = open_dat("MT32SND2.DAT", 0);
     }
     if (sound_flags & sfMidi) {
         midi_dat = open_dat("MIDISND2.DAT", 0);
@@ -1130,6 +1137,7 @@ void load_opt_sounds(int first, int last) {
         }
     }
     if (midi_dat) close_dat(midi_dat);
+    if (mt32_dat) close_dat(mt32_dat);
     if (digi_dat) close_dat(digi_dat);
     close_dat(ibm_dat);
 }
@@ -2396,11 +2404,33 @@ void clear_screen_and_sounds() {
     current_level = -1;
 }
 
+// The DAT file or its extracted folder in data/.
+static bool sound_dat_exists(const char* name) {
+    char path[POP_MAX_PATH];
+    snprintf_check(path, sizeof(path), "%s.DAT", name);
+    if (dat_file_exists(path)) return true;
+    snprintf_check(path, sizeof(path), "data/%s", name);
+    return file_exists(locate_file(path));
+}
+
 // seg000:1F7B
 void parse_cmdline_sound() {
     // stub
+    // The effects play on PoP 1.3's instruments 45..74.
+    bool adlib = check_param("adlib") && !check_param("stdsnd") && sound_dat_exists("MT32SND1") && sound_dat_exists("MT32SND2");
+    if (adlib) {
+        // init_midi() takes the adlib bank in this mode; the effects play on PoP 1.3's instruments 45..74.
+        sound_mode = smAdlib;
+        adlib = midi_instrument_count() >= 75;
+    }
+    if (check_param("adlib") && !check_param("stdsnd") && !adlib) {
+        printf("The adlib option needs MT32SND1 and MT32SND2 with PoP 1.3's instruments; using digitized sounds.\n");
+    }
     if (check_param("stdsnd")) {
         // Use PC Speaker sounds and music.
+    } else if (adlib) {
+        // As PoP 1.3 with an AdLib: no digitized sounds, the effects come from MT32SND as MIDI.
+        sound_flags |= sfMidi;
     } else {
         // Use digi (wave) sounds and MIDI music.
         sound_flags |= sfDigi;

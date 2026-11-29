@@ -771,6 +771,7 @@ void menu_was_closed(void);
 // midi.c
 void stop_midi(void);
 void init_midi(void);
+int midi_instrument_count(void);
 void midi_callback(void *userdata, Uint8 *stream, int len);
 void mt32_tail_callback(Uint8 *stream, int len);
 void free_midi_resources(void);

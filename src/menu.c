@@ -356,7 +356,7 @@ setting_type general_settings[] = {
 				.required = &positional_stereo_possible,
 				.text = "Positional stereo",
 				.explanation = "Play the sound effects from where they happen: to the left or the right, and quieter further away.\n"
-						"Only with the digitized sounds (not with the \"stdsnd\" command line option)."},
+						"Only with the digitized sounds (not with the \"stdsnd\" or \"adlib\" command line options)."},
 #endif
 		{.id = SETTING_ENABLE_CONTROLLER_RUMBLE, .style = SETTING_STYLE_TOGGLE, .linked = &enable_controller_rumble,
 				.text = "Enable controller rumble",

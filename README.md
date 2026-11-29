@@ -135,6 +135,7 @@ See their contents for license information.
 * `demo` -- Run in demo mode: only the first two levels will be playable, and quotes from magazine reviews will be displayed.
 * `stdsnd` -- Use PC speaker sounds.
 * `sblaster` -- Use digital sounds and Adlib/Sound Blaster MIDI sounds (Disables MT-32 MIDI emulation).
+* `adlib` -- Play everything on the Adlib, with no digitized sounds: the sound effects come from MT32SND1 and MT32SND2 (in `data/`), as in version 1.3 of the original game.
 * `ega` -- Show the game in 16 colors, as on an EGA card. Needs EDUNGEON.DAT and EPALACE.DAT from the original game, in the game's folder or in `data/`.
 * `tga` -- Show the game as on a Tandy 1000. It looks the same as `ega` and needs the same files.
 * `cga` -- Show the game in 4 colors, as on a CGA card. Needs CDUNGEON.DAT and CPALACE.DAT from the original game, in the game's folder or in `data/`.

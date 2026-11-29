@@ -66,6 +66,7 @@ static dword us_per_beat;
 static dword ticks_per_beat;
 static int mixing_freq;
 static sbyte midi_semitones_higher;
+static word opl_enabled_channels;
 static float current_midi_tempo_modifier;
 
 static int mt32_ok = 0; // 1 = MT-32 emulator; 0 - fall back to OPL
@@ -453,7 +454,7 @@ static void midi_note_on(midi_event_type* event) {
 
 	if (velocity == 0) {
 		midi_note_off(event);
-	} else {
+	} else if (opl_enabled_channels & (1 << channel)) {
 		// Find a free OPL voice.
 		int voice = -1;
 		int test_voice = last_used_voice;
@@ -519,7 +520,10 @@ static void process_midi_event(midi_event_type* event) {
 			midi_note_on(event);
 			break;
 		case 0xC0: // program change
-			channel_instrument[event->channel.channel] = event->channel.param1;
+			// As in DOS, a program the bank doesn't have leaves the channel's instrument as it was.
+			if (event->channel.param1 < num_instruments) {
+				channel_instrument[event->channel.channel] = event->channel.param1;
+			}
 
 			if (mt32_ok) {
 				mt32synth_send_message(0xC0 | event->channel.channel, event->channel.param1, 0);
@@ -540,11 +544,17 @@ static void process_midi_event(midi_event_type* event) {
 			}
 			break;
 		case 0xF0: // SysEx event:
-			// The only SysEx in the songs is this shift. It is for the OPL path: the MT-32 ignores it.
+			// PoP's own SysEx for the OPL path (the MT-32 ignores it): the songs' shift; MT32SND's effects mute their MT-32 channel.
 			if (event->sysex.length == 7) {
 				byte* data = event->sysex.data;
-				if (data[2] == 0x34 && (data[3] == 0 || data[3] == 1) && data[4] == 0) {
-					midi_semitones_higher = data[5]; // Make all notes higher by this amount.
+				if (data[2] == 0x34 && (data[3] == 0 || data[3] == 1)) {
+					if (data[4] == 0) {
+						midi_semitones_higher = (sbyte)(data[5] << 1) >> 1; // Make all notes higher by this amount.
+					} else if (data[4] == 1 && data[5] < 16) {
+						opl_enabled_channels &= ~(1 << data[5]);
+					} else if (data[4] == 2 && data[5] < 16) {
+						opl_enabled_channels |= 1 << data[5];
+					}
 				}
 			}
 			break;
@@ -944,7 +954,10 @@ void init_midi() {
 	instruments = &hardcoded_instrument; // unused if instruments can be loaded normally.
 	int size;
 	dat_type* dathandle = open_dat("PRINCE.DAT", 0);
+	// The adlib option takes PoP 1.3's bank (with the effects' instruments) from data/MT32SND1, before PRINCE.DAT's.
+	dat_type* adlib_dathandle = sound_mode == smAdlib ? open_dat("MT32SND1.DAT", 0) : NULL;
 	instruments_data = load_from_opendats_alloc(1, "bin", NULL, &size);
+	if (adlib_dathandle != NULL) close_dat(adlib_dathandle);
 	if (!instruments_data) {
 		printf("Missing MIDI instruments data (resource 1)\n");
 	} else {
@@ -984,6 +997,11 @@ void init_midi() {
 	}
 
 	if (dathandle != NULL) close_dat(dathandle);
+}
+
+int midi_instrument_count(void) {
+	init_midi();
+	return num_instruments;
 }
 
 // Sends one complete SysEx packet of PoP's init to the MT-32.
@@ -1046,8 +1064,8 @@ void init_mt32(void) {
 	static int mt32_init_tried = 0;
 	if (!mt32_init_tried) {
 		mt32_init_tried = 1;
-		// OPL is forced by a negative mt32_dac, an unusable mt32_rom_path, or "sblaster" (as in PoP 1.3+).
-		if (mt32_dac < 0 || mt32_rom_path[0] == '\0' || check_param("sblaster")) {
+		// OPL is forced by a negative mt32_dac, an unusable mt32_rom_path, or "sblaster" or "adlib" (as in PoP 1.3+).
+		if (mt32_dac < 0 || mt32_rom_path[0] == '\0' || check_param("sblaster") || sound_mode == smAdlib) {
 			mt32_ok = 0;
 			return;
 		}
@@ -1096,7 +1114,7 @@ void play_midi_sound(sound_buffer_type* buffer) {
 			voice_note[voice] = 0;
 		}
 		for (int channel = 0; channel < MAX_MIDI_CHANNELS; channel++) {
-			channel_instrument[channel] = channel;
+			channel_instrument[channel] = channel < num_instruments ? channel : 0;
 		}
 	}
 
@@ -1106,6 +1124,7 @@ void play_midi_sound(sound_buffer_type* buffer) {
 	midi_tracks = parsed_midi.tracks;
 	num_midi_tracks = parsed_midi.num_tracks;
 	midi_semitones_higher = 0;
+	opl_enabled_channels = 0xFFFF;
 	us_per_beat = 500000; // default tempo (500000 us/beat == 120 bpm)
 	current_midi_tempo_modifier = midi_tempo_modifiers[current_sound];
 	ticks_per_beat = parsed_midi.ticks_per_beat;
