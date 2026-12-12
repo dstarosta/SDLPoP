@@ -2414,6 +2414,7 @@ void stop_ogg(void) {
 // seg009:7214
 void stop_sounds() {
 	// stub
+	waiting_sound = -1;
 	stop_digi();
 	stop_midi();
 	speaker_sound_stop();

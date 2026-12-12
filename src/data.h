@@ -355,6 +355,7 @@ extern short mobs_count;
 extern short trobs_count;
 // data:4062
 extern short next_sound;
+extern short waiting_sound INIT(= -1); // plays when the uninterruptible sound before it ends
 // data:34AA
 extern word grab_timer;
 // data:594C
@@ -767,6 +768,9 @@ extern image_type* lighting_mask;
 #endif
 #ifdef USE_FALLING_TILES_KILL_GUARDS
 extern byte guard_crushed INIT(= 0); // the guard was killed by a falling tile: no victory sound
+#endif
+#ifdef USE_GUARDS_FALL_TO_ROOM_BELOW
+extern falling_guard_type falling_guard INIT(= {{0}});
 #endif
 #ifdef FIX_JAFFAR_MEETING_ONCE
 extern byte jaffar_meeting_played INIT(= 0); // the level 13 meeting music has played on this level

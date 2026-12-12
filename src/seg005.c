@@ -40,7 +40,11 @@ void seqtbl_offset_opp(int seq_index) {
 
 // seg005:0030
 void do_fall() {
-	if (is_screaming == 0 && Char.fall_y >= 31) {
+	bool can_scream = true;
+#ifdef USE_GUARDS_FALL_TO_ROOM_BELOW
+	if (fixes->enable_guards_fall_to_room_below && Char.charid == charid_4_skeleton) can_scream = false;
+#endif
+	if (can_scream && is_screaming == 0 && Char.fall_y >= 31) {
 		play_sound(sound_1_falling); // falling
 		is_screaming = 1;
 	}
@@ -182,7 +186,16 @@ void land() {
 			#endif // FIX_SAFE_LANDING_ON_SPIKES
 		}
 		{
-			if (Char.fall_y < 22) {
+			bool lands_on_feet = Char.fall_y < 22;
+#ifdef FIX_SKELETON_LANDING
+			if (fixes->fix_skeleton_landing && Char.charid == charid_4_skeleton) {
+				lands_on_feet = true;
+#ifdef USE_GUARDS_FALL_TO_ROOM_BELOW
+				if (falling_guard.in_fall && Char.fall_y >= 22) lands_on_feet = false; // into a room below: crushed
+#endif
+			}
+#endif
+			if (lands_on_feet) {
 				// fell 1 row
 				loc_5EFD:
 				if (Char.charid >= charid_2_guard || Char.sword == sword_2_drawn) {
@@ -195,10 +208,18 @@ void land() {
 					play_sound(sound_17_soft_land); // soft land (crouch)
 					is_guard_notice = 1;
 				}
+#ifdef FIX_SKELETON_LANDING
+				if (fixes->fix_skeleton_landing && Char.charid == charid_4_skeleton && Char.fall_y >= 22) {
+					play_sound(sound_17_soft_land);
+				}
+#endif
 			} else if (Char.fall_y < 33) {
 				// fell 2 rows
 				if (Char.charid == charid_1_shadow) goto loc_5EFD;
 				if (Char.charid == charid_2_guard) goto loc_5F6C;
+#ifdef USE_GUARDS_FALL_TO_ROOM_BELOW
+				if (Char.charid == charid_4_skeleton && falling_guard.in_fall) goto loc_5F6C;
+#endif
 				// kid (or skeleton (bug!))
 				if (! take_hp(1)) {
 					// still alive

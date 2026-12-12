@@ -374,6 +374,10 @@ int quick_process(process_func_type process_func) {
     // Quicksaves and replays from before this field end here: not played yet.
     if (ok && !process_func(&jaffar_meeting_played, sizeof(jaffar_meeting_played))) jaffar_meeting_played = 0;
 #endif
+#ifdef USE_GUARDS_FALL_TO_ROOM_BELOW
+    // Likewise: nobody is falling.
+    if (ok && !process_func(&falling_guard, sizeof(falling_guard))) memset(&falling_guard, 0, sizeof(falling_guard));
+#endif
 #undef process
     return ok;
 }
@@ -894,6 +898,9 @@ void play_frame() {
     do_delta_hp();
     exit_room();
     check_the_end();
+#ifdef USE_GUARDS_FALL_TO_ROOM_BELOW
+    move_falling_guard();
+#endif
     check_guard_fallout();
     if (current_level == 0) {
         // Special event: level 0 running exit
@@ -1698,6 +1705,11 @@ void play_sound(int sound_id) {
     }
 }
 
+// For music that must be heard: play_sound() drops a sound while an uninterruptible one (a crash, spikes) is playing.
+void play_sound_when_free(int sound_id) {
+    if (sound_pointers[sound_id] != NULL) waiting_sound = sound_id;
+}
+
 // play_sound, heard from who's sword (positional stereo: the hits and the clangs)
 void play_sound_from_sword(const char_type* who, int sound_id) {
 #ifdef USE_POSITIONAL_STEREO
@@ -1712,8 +1724,22 @@ void play_sound_from_sword(const char_type* who, int sound_id) {
 #endif
 }
 
+// The music would drop the crash of a tile that is still falling.
+static bool is_tile_crash_due(void) {
+    for (short index = 0; index < mobs_count; ++index) {
+        if (mobs[index].speed >= 0) return true;
+    }
+    return next_sound == sound_2_tile_crashing || (current_sound == sound_2_tile_crashing && check_sound_playing());
+}
+
 // seg000:1304
 void play_next_sound() {
+    if (waiting_sound >= 0 && !is_tile_crash_due() && (!check_sound_playing() || sound_interruptible[current_sound] != 0)) {
+        current_sound = waiting_sound;
+        waiting_sound = next_sound = -1;
+        play_sound_from_buffer(sound_pointers[current_sound]);
+        return;
+    }
     if (next_sound >= 0) {
         if (!check_sound_playing() ||
                 (sound_interruptible[current_sound] != 0 && sound_prio_table[next_sound] <= sound_prio_table[current_sound])

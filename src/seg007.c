@@ -343,6 +343,9 @@ void animate_chomper() {
 		// then stop.
 		if ((trob.room != drawn_room || trob.tilepos / 10 != Kid.curr_row ||
 			(Kid.alive >= 0 && blood == 0)) && (curr_modifier & 0x7F) >= 6
+#ifdef USE_GUARDS_FALL_TO_ROOM_BELOW
+			&& !(trob.room == falling_guard.body.room && trob.tilepos / 10 == falling_guard.body.curr_row)
+#endif
 		) {
 			trob.type = -1;
 		}
@@ -946,6 +949,23 @@ int remove_loose(int room, int tilepos) {
 	// note: the level type is used to determine the modifier of the empty space left behind
 	return custom->tbl_level_type[current_level];
 }
+
+#ifdef USE_GUARDS_FALL_TO_ROOM_BELOW
+// The loose floor at Char falls at once, without shaking.
+bool break_loose_at_char(void) {
+	if (get_tile_at_char() != tiles_11_loose || (curr_room_tiles[curr_tilepos] & 0x20) != 0) return false;
+	curr_room_modif[curr_tilepos] = remove_loose(curr_room, curr_tilepos);
+	curmob.xh = tile_col << 2;
+	curmob.y = y_loose_land[tile_row + 1];
+	curmob.room = curr_room;
+	curmob.speed = 0;
+	curmob.type = 0;
+	curmob.row = tile_row;
+	if (mobs_count < COUNT(mobs)) add_mob();
+	redraw_at_cur_mob();
+	return true;
+}
+#endif
 
 // seg007:0ED5
 void make_loose_fall(byte modifier) {

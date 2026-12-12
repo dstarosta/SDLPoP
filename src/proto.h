@@ -46,6 +46,7 @@ void do_delta_hp(void);
 void play_sound(int sound_id);
 void play_sound_from_sword(const char_type* who, int sound_id);
 void play_next_sound(void);
+void play_sound_when_free(int sound_id);
 void check_sword_vs_sword(void);
 void load_chtab_from_file(int chtab_id,int resource,const char* filename,int palette_bits);
 void free_all_chtabs_from(int first);
@@ -138,6 +139,9 @@ void check_shadow(void);
 void enter_guard(void);
 void check_guard_fallout(void);
 void leave_guard(void);
+#ifdef USE_GUARDS_FALL_TO_ROOM_BELOW
+void move_falling_guard(void);
+#endif
 void follow_guard(void);
 void exit_room(void);
 int goto_other_room(short direction);
@@ -448,6 +452,9 @@ void check_loose_fall_on_kid(void);
 void fell_on_your_head(void);
 #ifdef USE_FALLING_TILES_KILL_GUARDS
 void check_loose_fall_on_guard(void);
+#endif
+#ifdef USE_GUARDS_FALL_TO_ROOM_BELOW
+bool break_loose_at_char(void);
 #endif
 void play_door_sound_if_visible(int sound_id);
 

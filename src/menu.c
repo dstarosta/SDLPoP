@@ -202,6 +202,7 @@ enum setting_ids {
 	SETTING_FIX_VERTICAL_ROOM_EXITS,
 	SETTING_FIX_GUARD_FOLLOWING_KID_DOWN,
 	SETTING_FIX_JAFFAR_MEETING_ONCE,
+	SETTING_FIX_SKELETON_LANDING,
 	SETTING_FIX_EXIT_DOOR,
 	SETTING_FIX_QUICKSAVE_DURING_FEATHER,
 	SETTING_FIX_CAPED_PRINCE_SLIDING_THROUGH_GATE,
@@ -222,6 +223,7 @@ enum setting_ids {
 	SETTING_ENABLE_JUMP_GRAB,
 	SETTING_ENABLE_ALL_GATE_SOUNDS,
 	SETTING_ENABLE_FALLING_TILES_KILL_GUARDS,
+	SETTING_ENABLE_GUARDS_FALL_TO_ROOM_BELOW,
 	SETTING_ENABLE_TWINKLING_STARS,
 	SETTING_USE_CUSTOM_OPTIONS,
 	SETTING_START_MINUTES_LEFT,
@@ -498,6 +500,14 @@ setting_type gameplay_settings[] = {
 				.explanation = "A falling tile kills a guard it comes down on (as in Prince of Persia 2).\n"
 						"It hits him when it covers at least half of his body."},
 #endif
+#ifdef USE_GUARDS_FALL_TO_ROOM_BELOW
+		{.id = SETTING_ENABLE_GUARDS_FALL_TO_ROOM_BELOW, .style = SETTING_STYLE_TOGGLE,
+				.linked = &fixes_saved.enable_guards_fall_to_room_below, .required = &use_fixes_and_enhancements,
+				.text = "Guards fall to the room below",
+				.explanation = "A guard who falls out of the room falls on in the room below (as in Prince of Persia 2).\n"
+						"He survives a short fall onto a safe floor, unless another guard is there.\n"
+						"He breaks the loose floors in his way."},
+#endif
 #ifdef USE_TWINKLING_STARS
 		{.id = SETTING_ENABLE_TWINKLING_STARS, .style = SETTING_STYLE_TOGGLE,
 				.linked = &fixes_saved.enable_twinkling_stars, .required = &use_fixes_and_enhancements,
@@ -641,6 +651,10 @@ setting_type gameplay_settings[] = {
 				.linked = &fixes_saved.fix_jaffar_meeting_once, .required = &use_fixes_and_enhancements,
 				.text = "Fix meeting Jaffar again",
 				.explanation = "The music and Jaffar's wait when you enter his room happen once per level. Without it, they happen every time, and you can step out and back in to freeze him again."},
+		{.id = SETTING_FIX_SKELETON_LANDING, .style = SETTING_STYLE_TOGGLE,
+				.linked = &fixes_saved.fix_skeleton_landing, .required = &use_fixes_and_enhancements,
+				.text = "Fix skeleton landing",
+				.explanation = "A skeleton who falls two rows lands on his feet, ready to fight. Without it, he becomes invisible."},
 		{.id = SETTING_FIX_EXIT_DOOR, .style = SETTING_STYLE_TOGGLE,
 				.linked = &fixes_saved.fix_exit_door, .required = &use_fixes_and_enhancements,
 				.text = "Fix exit doors",

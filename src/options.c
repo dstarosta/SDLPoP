@@ -320,6 +320,7 @@ static int global_ini_callback(const char *section, const char *name, const char
 		process_boolean("fix_vertical_room_exits", &fixes_saved.fix_vertical_room_exits);
 		process_boolean("fix_guard_following_kid_down", &fixes_saved.fix_guard_following_kid_down);
 		process_boolean("fix_jaffar_meeting_once", &fixes_saved.fix_jaffar_meeting_once);
+		process_boolean("fix_skeleton_landing", &fixes_saved.fix_skeleton_landing);
 		process_boolean("fix_exit_door", &fixes_saved.fix_exit_door);
 		process_boolean("fix_quicksave_during_feather", &fixes_saved.fix_quicksave_during_feather);
 		process_boolean("fix_caped_prince_sliding_through_gate", &fixes_saved.fix_caped_prince_sliding_through_gate);
@@ -331,6 +332,7 @@ static int global_ini_callback(const char *section, const char *name, const char
 		process_boolean("enable_jump_grab", &fixes_saved.enable_jump_grab);
 		process_boolean("enable_all_gate_sounds", &fixes_saved.enable_all_gate_sounds);
 		process_boolean("enable_falling_tiles_kill_guards", &fixes_saved.enable_falling_tiles_kill_guards);
+		process_boolean("enable_guards_fall_to_room_below", &fixes_saved.enable_guards_fall_to_room_below);
 		process_boolean("enable_twinkling_stars", &fixes_saved.enable_twinkling_stars);
 		process_boolean("fix_register_quick_input", &fixes_saved.fix_register_quick_input);
 		process_boolean("fix_turn_running_near_wall", &fixes_saved.fix_turn_running_near_wall);

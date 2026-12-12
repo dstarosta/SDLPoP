@@ -327,6 +327,19 @@ typedef struct char_type {
 	word curr_seq;
 } char_type;
 
+// A guard falling through the rooms below the one he fell out of.
+typedef struct falling_guard_type {
+	char_type body; // body.room == 0: nobody is falling
+	byte color;
+	byte is_screaming;
+	byte rooms_fallen;
+	byte landed_ticks; // since he landed, 0 while he falls
+	byte in_fall; // from the room he fell out of until he lands, also when he is shown as Guard
+	word hp;
+	word hp_max;
+	word skill;
+} falling_guard_type;
+
 enum charids {
 	charid_0_kid      = 0,
 	charid_1_shadow   = 1,
@@ -1305,6 +1318,8 @@ typedef struct fixes_options_type {
 	byte fix_guard_following_kid_down;
 	byte fix_jaffar_meeting_once;
 	byte enable_twinkling_stars;
+	byte enable_guards_fall_to_room_below;
+	byte fix_skeleton_landing;
 } fixes_options_type;
 
 #define NUM_GUARD_SKILLS 12

@@ -89,8 +89,13 @@ void play_level(int level_number) {
 		mobs_count = 0;
 		trobs_count = 0;
 		next_sound = -1;
+		waiting_sound = -1;
 #ifdef USE_FALLING_TILES_KILL_GUARDS
 		guard_crushed = 0;
+#endif
+#ifdef USE_GUARDS_FALL_TO_ROOM_BELOW
+		falling_guard.body.room = 0;
+		falling_guard.in_fall = 0;
 #endif
 #ifdef FIX_JAFFAR_MEETING_ONCE
 		jaffar_meeting_played = 0;
@@ -807,9 +812,14 @@ void do_mouse() {
 	saveshad();
 }
 
+// Jaffar's victory flash starts with its music, which may wait for the sound of his fall to end.
+static bool is_flashing(void) {
+	return flash_time != 0 && waiting_sound != sound_43_victory_Jaffar;
+}
+
 // seg003:0AFC
 int flash_if_hurt() {
-	if (flash_time != 0) {
+	if (is_flashing()) {
 		do_flash(flash_color);
 		return 1;
 	} else if (hitp_delta < 0) {
@@ -832,7 +842,7 @@ int flash_if_hurt() {
 
 // seg003:0B1A
 void remove_flash_if_hurt() {
-	if (flash_time != 0) {
+	if (is_flashing()) {
 		--flash_time;
 	} else {
 		if (hitp_delta >= 0) return;

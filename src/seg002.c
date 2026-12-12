@@ -239,6 +239,249 @@ loc_left_guard_tile:
 	saveshad();
 }
 
+// The guard stays in his room, for enter_guard().
+static void store_guard(const char_type* guard, byte color, word skill, word hp) {
+	// arrays are indexed 0..23 instead of 1..24
+	word room_minus_1 = guard->room - 1;
+	level.guards_tile[room_minus_1] = get_tilepos(0, guard->curr_row);
+
+	level.guards_color[room_minus_1] = color & 0x0F; // restriction to 4 bits added
+#ifdef REMEMBER_GUARD_HP
+	if (fixes->enable_remember_guard_hp && hp < 16) // can remember 1..15 hp
+		level.guards_color[room_minus_1] |= (hp << 4);
+#endif
+
+	level.guards_x[room_minus_1] = guard->x;
+	level.guards_dir[room_minus_1] = guard->direction;
+	level.guards_skill[room_minus_1] = skill;
+	if (guard->alive < 0) {
+		level.guards_seq_hi[room_minus_1] = 0;
+	} else {
+		level.guards_seq_lo[room_minus_1] = guard->curr_seq;
+		level.guards_seq_hi[room_minus_1] = guard->curr_seq >> 8;
+	}
+}
+
+#ifdef USE_GUARDS_FALL_TO_ROOM_BELOW
+// Guard leaves the screen downwards and falls on as falling_guard.
+static bool start_falling_guard(void) {
+	if (!fixes->enable_guards_fall_to_room_below ||
+		falling_guard.body.room != 0 ||
+		(Guard.charid != charid_2_guard && Guard.charid != charid_4_skeleton) ||
+		Guard.curr_row < 3 ||
+		current_level == 0 ||
+		level.roomlinks[Guard.room - 1].down == 0 ||
+		(Guard.charid == charid_4_skeleton && level.roomlinks[Guard.room - 1].down == custom->skeleton_reappear_room)
+	) {
+		return false;
+	}
+	const char_type saved_char = Char;
+	loadshad();
+	if (Char.y >= 211) goto_other_room(3);
+	falling_guard.body = Char;
+	Char = saved_char;
+	falling_guard.color = curr_guard_color;
+	falling_guard.is_screaming = Guard.fall_y >= 31 && is_screaming;
+	if (falling_guard.is_screaming) is_screaming = 0; // it was his
+	falling_guard.rooms_fallen = 0;
+	falling_guard.landed_ticks = 0;
+	falling_guard.in_fall = 1;
+	falling_guard.hp = guardhp_curr;
+	falling_guard.hp_max = guardhp_max;
+	falling_guard.skill = guard_skill;
+
+	level.guards_tile[Guard.room - 1] = 0xFF;
+	level.guards_seq_hi[Guard.room - 1] = 0;
+	Guard.direction = dir_56_none;
+	draw_guard_hp(0, guardhp_curr);
+	guardhp_curr = 0;
+	return true;
+}
+
+// The falling guard came into the room on the screen: he becomes Guard, unless another one is alive there.
+static bool show_falling_guard(void) {
+	if (falling_guard.body.room != drawn_room || falling_guard.body.curr_row >= 3) return false;
+	if (Guard.direction != dir_56_none && (Guard.alive < 0 || falling_guard.body.alive >= 0)) return false;
+	level.guards_tile[drawn_room - 1] = 0xFF;
+	level.guards_seq_hi[drawn_room - 1] = 0;
+	Guard = falling_guard.body;
+	curr_guard_color = falling_guard.color;
+	guard_skill = falling_guard.skill;
+	guardhp_curr = falling_guard.hp;
+	guardhp_max = falling_guard.hp_max;
+	guardhp_delta = 0;
+	if (falling_guard.is_screaming) is_screaming = 1;
+	justblocked = 0;
+	guard_refrac = 0;
+	is_guard_notice = 0;
+	draw_guard_hp(guardhp_curr, guardhp_max);
+	falling_guard.body.room = 0;
+	return true;
+}
+
+static void vanish_falling_guard(void) {
+	if (Char.alive < 0) on_guard_killed();
+	Char.room = 0;
+}
+
+// There is no image of a crushed skeleton: he leaves a skeleton tile instead (the palace has none).
+static bool is_crushed_skeleton(const char_type* guard) {
+	return guard->charid == charid_4_skeleton && guard->frame == frame_185_dead;
+}
+
+static void leave_skeleton_tile(void) {
+	int tile = get_tile_at_char();
+	if (custom->tbl_level_type[current_level] != 0 || (tile != tiles_1_floor && tile != tiles_14_debris)) return;
+	curr_room_tiles[curr_tilepos] = tiles_21_skeleton;
+	curr_room_modif[curr_tilepos] = 0;
+	if (curr_room == drawn_room) {
+		redraw_height = 24;
+		for (int pos = curr_tilepos; pos <= curr_tilepos + (tile_col < 9); ++pos) {
+			set_redraw_full(pos, 1);
+			set_wipe(pos, 1);
+		}
+	}
+}
+
+// The falling guard became Guard: wait for his landing.
+static void check_shown_guard_landed(void) {
+	if (Guard.direction == dir_56_none) {
+		falling_guard.in_fall = 0;
+		return;
+	}
+	if (Guard.action == actions_3_in_midair || Guard.action == actions_4_in_freefall) return;
+	if (Guard.alive < 0 && guardhp_curr == 0) return; // play_guard() plays the music first
+	falling_guard.in_fall = 0;
+	if (!is_crushed_skeleton(&Guard)) return;
+	const char_type saved_char = Char;
+	loadshad();
+	load_fram_det_col();
+	leave_skeleton_tile();
+	level.guards_tile[Char.room - 1] = 0xFF;
+	clear_char();
+	saveshad();
+	Char = saved_char;
+}
+
+// The falling guard (Char) has landed and stays in the room he landed in, for enter_guard().
+static void settle_falling_guard(void) {
+	if (Char.alive < 0 && falling_guard.hp == 0) {
+		Char.alive = 0;
+		check_press(); // a body jams the button
+		on_guard_killed();
+	}
+	if (is_crushed_skeleton(&Char)) {
+		leave_skeleton_tile();
+		Char.room = 0;
+		return;
+	}
+	word room_minus_1 = Char.room - 1;
+	// A body (its sequence is remembered) gives way to a living guard.
+	bool is_body_here = level.guards_seq_hi[room_minus_1] != 0;
+	bool is_taken = level.guards_tile[room_minus_1] < 30 && !(is_body_here && Char.alive < 0);
+	if (Char.room == drawn_room) is_taken = true; // show_falling_guard() found a guard there
+	if (is_taken) {
+		vanish_falling_guard();
+		return;
+	}
+	store_guard(&Char, falling_guard.color, falling_guard.skill, falling_guard.hp);
+	Char.room = 0;
+}
+
+static void fall_one_tick(void) {
+	play_seq();
+	fall_accel();
+	fall_speed();
+	if (Char.curr_row >= 3 && Char.y >= 211) {
+		if (level.roomlinks[Char.room - 1].down == 0 || ++falling_guard.rooms_fallen > 24) {
+			vanish_falling_guard();
+			return;
+		}
+		goto_other_room(3);
+	}
+	load_frame_to_obj();
+	load_fram_det_col();
+	short side = Char.curr_col < 0 ? 0 : Char.curr_col >= SCREEN_TILECOUNTX ? 1 : -1;
+	if (side >= 0 && ((byte*)&level.roomlinks[Char.room - 1])[side] != 0) {
+		goto_other_room(side);
+		load_frame_to_obj();
+		load_fram_det_col();
+	}
+	set_char_collision();
+	if (Char.action == actions_4_in_freefall && Char.y >= y_land[Char.curr_row + 1]) {
+		break_loose_at_char();
+	}
+	check_action();
+	check_press();
+	check_spike_below();
+	check_chomped_guard();
+	if (Char.action == actions_3_in_midair || Char.action == actions_4_in_freefall) {
+		falling_guard.landed_ticks = 0;
+	} else {
+		++falling_guard.landed_ticks;
+	}
+}
+
+static bool is_chomper_at_char(void) {
+	return get_tile_at_char() == tiles_18_chomper ||
+		get_tile(Char.room, Char.curr_col + 1, Char.curr_row) == tiles_18_chomper;
+}
+
+void move_falling_guard(void) {
+	if (falling_guard.body.room == 0) {
+		if (falling_guard.in_fall) check_shown_guard_landed();
+		return;
+	}
+	if (show_falling_guard()) return;
+
+	// The falling code works on Char and on the fighting guard's and the kid's variables.
+	const char_type saved_char = Char;
+	const word saved_hp = guardhp_curr;
+	const short saved_hp_delta = guardhp_delta;
+	const word saved_droppedout = droppedout;
+	const word saved_screaming = is_screaming;
+	const word saved_notice = is_guard_notice;
+	const sbyte saved_shift = control_shift;
+	const sbyte saved_y = control_y;
+#ifdef USE_SUPER_HIGH_JUMP
+	const byte saved_super_jump_fall = super_jump_fall;
+	super_jump_fall = 0;
+#endif
+	Char = falling_guard.body;
+	guardhp_curr = falling_guard.hp;
+	guardhp_delta = 0;
+	is_screaming = falling_guard.is_screaming;
+	control_shift = CONTROL_RELEASED;
+	control_y = CONTROL_RELEASED;
+
+	fall_one_tick();
+	if (guardhp_delta < 0) falling_guard.landed_ticks = 1; // the impact or the bite is heard before the music
+	falling_guard.hp = MAX(guardhp_curr + guardhp_delta, 0);
+	falling_guard.is_screaming = is_screaming;
+	// A chomper gets the time to close.
+	if (Char.room != 0 && falling_guard.landed_ticks >= 2 &&
+		(falling_guard.hp == 0 || falling_guard.landed_ticks >= custom->chomper_speed + 5 || !is_chomper_at_char())
+	) {
+		settle_falling_guard();
+	}
+	falling_guard.body = Char;
+	if (Char.room == 0) falling_guard.in_fall = 0;
+
+	Char = saved_char;
+	guardhp_curr = saved_hp;
+	guardhp_delta = saved_hp_delta;
+	droppedout = saved_droppedout;
+	is_screaming = saved_screaming;
+	is_guard_notice = saved_notice;
+	control_shift = saved_shift;
+	control_y = saved_y;
+#ifdef USE_SUPER_HIGH_JUMP
+	super_jump_fall = saved_super_jump_fall;
+#endif
+	show_falling_guard();
+}
+#endif
+
 // seg002:0269
 void check_guard_fallout() {
 	if (Guard.direction == dir_56_none || Guard.y < 211) {
@@ -262,6 +505,18 @@ void check_guard_fallout() {
 		Guard.direction = /*dir_0_right*/ custom->skeleton_reappear_dir;
 		Guard.alive = -1;
 		leave_guard();
+#ifdef USE_GUARDS_FALL_TO_ROOM_BELOW
+		if (fixes->enable_guards_fall_to_room_below) {
+			// The sound comes from Char's place.
+			const char_type saved_char = Char;
+			Char = Guard;
+			Char.y = y_land[Char.curr_row + 1];
+			play_sound(sound_17_soft_land);
+			Char = saved_char;
+		}
+	} else if (start_falling_guard()) {
+		return;
+#endif
 	} else {
 		on_guard_killed();
 		level.guards_tile[drawn_room - 1] = -1;
@@ -276,25 +531,10 @@ void leave_guard() {
 	if (Guard.direction == dir_56_none || Guard.charid == charid_1_shadow || Guard.charid == charid_24_mouse) {
 		return;
 	}
-	// arrays are indexed 0..23 instead of 1..24
-	word room_minus_1 = Guard.room - 1;
-	level.guards_tile[room_minus_1] = get_tilepos(0, Guard.curr_row);
-
-	level.guards_color[room_minus_1] = curr_guard_color & 0x0F; // restriction to 4 bits added
-#ifdef REMEMBER_GUARD_HP
-	if (fixes->enable_remember_guard_hp && guardhp_curr < 16) // can remember 1..15 hp
-		level.guards_color[room_minus_1] |= (guardhp_curr << 4);
+#ifdef USE_GUARDS_FALL_TO_ROOM_BELOW
+	if (start_falling_guard()) return;
 #endif
-
-	level.guards_x[room_minus_1] = Guard.x;
-	level.guards_dir[room_minus_1] = Guard.direction;
-	level.guards_skill[room_minus_1] = guard_skill;
-	if (Guard.alive < 0) {
-		level.guards_seq_hi[room_minus_1] = 0;
-	} else {
-		level.guards_seq_lo[room_minus_1] = Guard.curr_seq;
-		level.guards_seq_hi[room_minus_1] = Guard.curr_seq >> 8;
-	}
+	store_guard(&Guard, curr_guard_color, guard_skill, guardhp_curr);
 	Guard.direction = dir_56_none;
 	draw_guard_hp(0, guardhp_curr);
 	guardhp_curr = 0;

@@ -1956,12 +1956,18 @@ void on_guard_killed() {
 		flash_time = /*18*/ custom->jaffar_victory_flash_time;
 		is_show_time = 1;
 		leveldoor_open = 2;
-		play_sound(sound_43_victory_Jaffar); // Jaffar's death
+		play_sound_when_free(sound_43_victory_Jaffar); // Jaffar's death
 	} else if (Char.charid != charid_1_shadow) {
 #ifdef USE_FALLING_TILES_KILL_GUARDS
 		if (guard_crushed) {
 			guard_crushed = 0;
 			return; // the falling tile's crash, no victory sound (as with a spiked guard)
+		}
+#endif
+#ifdef USE_GUARDS_FALL_TO_ROOM_BELOW
+		if (falling_guard.in_fall) {
+			play_sound_when_free(sound_37_victory);
+			return;
 		}
 #endif
 		play_sound(sound_37_victory); // Guard's death

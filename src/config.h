@@ -224,6 +224,9 @@ The authors of this program may be contacted at https://forum.princed.org
 // stepping back out and in again freezes him again, long enough to run up and kill him with one hit.
 #define FIX_JAFFAR_MEETING_ONCE
 
+// A skeleton who falls two rows gets the prince's landing, which has no skeleton images: he becomes invisible.
+#define FIX_SKELETON_LANDING
+
 // Fix priorities of sword and spike sounds. (As in PoP 1.3.)
 #define FIX_SOUND_PRIORITIES
 
@@ -368,6 +371,9 @@ The authors of this program may be contacted at https://forum.princed.org
 
 // A falling tile kills a guard it comes down on (as in Prince of Persia 2)
 #define USE_FALLING_TILES_KILL_GUARDS
+
+// A guard who falls out of the room falls on in the rooms below (as in Prince of Persia 2)
+#define USE_GUARDS_FALL_TO_ROOM_BELOW
 
 // The stars above the palace balconies twinkle like those of the princess's window (DOS graphics; Mac stars always do)
 #define USE_TWINKLING_STARS
