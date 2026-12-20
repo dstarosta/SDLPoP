@@ -511,7 +511,45 @@ static void midi_note_on(midi_event_type* event) {
 
 }
 
+// Starting a song partway: the events before the start are processed without sound. Their notes are only remembered,
+// and the ones still held at the start are played there.
+static int64_t midi_skip_us;
+static byte midi_skip_velocity[MAX_MIDI_CHANNELS][128];
+
+static void midi_play_skipped_notes(void) {
+	for (int channel = 0; channel < MAX_MIDI_CHANNELS; ++channel) {
+		for (int note = 0; note < 128; ++note) {
+			if (midi_skip_velocity[channel][note] == 0) continue;
+			midi_event_type event = {0};
+			event.event_type = 0x90;
+			event.channel.channel = channel;
+			event.channel.param1 = note;
+			event.channel.param2 = midi_skip_velocity[channel][note];
+			midi_note_on(&event);
+		}
+	}
+}
+
+static void midi_skip_pause(void) {
+	int64_t pause_us = (int64_t)ticks_to_next_pause * us_per_beat / ticks_per_beat;
+	int64_t ticks = ticks_to_next_pause;
+	if (pause_us < midi_skip_us) {
+		midi_skip_us -= pause_us;
+	} else {
+		ticks = MIN(ticks, midi_skip_us * ticks_per_beat / us_per_beat);
+		midi_skip_us = 0;
+		midi_play_skipped_notes();
+	}
+	midi_current_pos += ticks;
+	ticks_to_next_pause -= (int)ticks;
+}
+
 static void process_midi_event(midi_event_type* event) {
+	if (midi_skip_us > 0 && (event->event_type == 0x80 || event->event_type == 0x90)) {
+		midi_skip_velocity[event->channel.channel][event->channel.param1 & 0x7F] =
+			event->event_type == 0x90 ? event->channel.param2 : 0;
+		return;
+	}
 	switch (event->event_type) {
 		case 0x80: // note off
 			midi_note_off(event);
@@ -719,7 +757,9 @@ void midi_callback(void* userdata, Uint8* stream, int len) {
 	int frames_needed = len / 4;
 	static short temp_buffer[4096];
 	while (frames_needed > 0) {
-		if (ticks_to_next_pause > 0) {
+		if (ticks_to_next_pause > 0 && midi_skip_us > 0) {
+			midi_skip_pause();
+		} else if (ticks_to_next_pause > 0) {
 			// Fill the audio buffer (we have already processed the MIDI events up till this point)
 			int64_t us_to_next_pause = (int64_t)ticks_to_next_pause * us_per_beat / ticks_per_beat;
 			int64_t us_needed = frames_needed * ONE_SECOND_IN_US / mixing_freq;
@@ -1091,7 +1131,7 @@ void init_mt32(void) {
 	}
 }
 
-void play_midi_sound(sound_buffer_type* buffer) {
+void play_midi_sound(sound_buffer_type* buffer, double sound_pos) {
 	stop_midi();
 	if (buffer == NULL) return;
 	init_digi();
@@ -1129,6 +1169,8 @@ void play_midi_sound(sound_buffer_type* buffer) {
 	current_midi_tempo_modifier = midi_tempo_modifiers[current_sound];
 	ticks_per_beat = parsed_midi.ticks_per_beat;
 	mixing_freq = digi_audiospec->freq;
+	midi_skip_us = (int64_t)(sound_pos * ONE_SECOND_IN_US);
+	memset(midi_skip_velocity, 0, sizeof(midi_skip_velocity));
 	SDL_LockAudioStream(digi_audio_stream);
 	midi_playing = 1;
 	if (mt32_ok) {

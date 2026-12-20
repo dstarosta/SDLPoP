@@ -2856,13 +2856,17 @@ sound_buffer_type* load_sound(int index) {
 	return result;
 }
 
-void play_ogg_sound(sound_buffer_type* buffer) {
+void play_ogg_sound(sound_buffer_type* buffer, double sound_pos) {
 	init_digi();
 	if (digi_unavailable) return;
 	stop_sounds();
 
 	// Need to rewind the music, or else the decoder might continue where it left off, the last time this sound played.
 	stb_vorbis_seek_start(buffer->ogg.decoder);
+	int64_t start_sample = (int64_t)(sound_pos * digi_audiospec->freq);
+	if (start_sample > 0 && start_sample < stb_vorbis_stream_length_in_samples(buffer->ogg.decoder)) {
+		stb_vorbis_seek(buffer->ogg.decoder, (unsigned int)start_sample);
+	}
 
 	SDL_LockAudioStream(digi_audio_stream);
 	ogg_decoder = buffer->ogg.decoder;
@@ -3026,6 +3030,11 @@ void free_sound(sound_buffer_type* buffer) {
 
 // seg009:7220
 void play_sound_from_buffer(sound_buffer_type* buffer) {
+	play_sound_from_buffer_at(buffer, 0);
+}
+
+// sound_pos: where to start, in seconds. Only music (MIDI and OGG) can start partway.
+void play_sound_from_buffer_at(sound_buffer_type* buffer, double sound_pos) {
 
 #ifdef USE_REPLAY
 	if (replaying && skipping_replay) return;
@@ -3046,10 +3055,10 @@ void play_sound_from_buffer(sound_buffer_type* buffer) {
 			play_digi_sound(buffer);
 			break;
 		case sound_midi:
-			play_midi_sound(buffer);
+			play_midi_sound(buffer, sound_pos);
 			break;
 		case sound_ogg:
-			play_ogg_sound(buffer);
+			play_ogg_sound(buffer, sound_pos);
 			break;
 		default:
 			printf("Tried to play unimplemented sound type %d.\n", buffer->type);

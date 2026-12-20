@@ -415,6 +415,9 @@ void restore_room_after_quick_load() {
     curr_guard_color = temp1;
     next_level = temp2;
 
+    // The restored feather fall is counted in ticks of the restored speed: set_timer_length() would convert it again.
+    wait_time[timer_1] = get_game_speed();
+
     // feather fall can only get restored if the fix enabled
     if (!fixes->fix_quicksave_during_feather && is_feather_fall > 0) {
         is_feather_fall = 0;
@@ -507,6 +510,7 @@ int quick_load(void) {
 void check_quick_op() {
     if (!enable_quicksave) return;
     if (need_quick_save) {
+        set_timer_length(timer_1, get_game_speed()); // the sword may have been drawn or sheathed in the last frame
         if ((!is_feather_fall || fixes->fix_quicksave_during_feather) && quick_save()) {
             display_text_bottom("QUICKSAVE");
         } else {
@@ -1732,6 +1736,13 @@ static bool is_tile_crash_due(void) {
     return next_sound == sound_2_tile_crashing || (current_sound == sound_2_tile_crashing && check_sound_playing());
 }
 
+// How far in the feather fall music has to start to end together with the feather fall.
+static double get_feather_music_pos(void) {
+    if (!fixes->fix_quicksave_during_feather || current_sound != sound_39_low_weight || is_feather_fall <= 0) return 0;
+    double sound_pos = FEATHER_FALL_LENGTH - is_feather_fall / get_ticks_per_sec(timer_1);
+    return sound_pos < 0.5 ? 0 : sound_pos; // a new feather fall is already a few ticks in
+}
+
 // seg000:1304
 void play_next_sound() {
     if (waiting_sound >= 0 && !is_tile_crash_due() && (!check_sound_playing() || sound_interruptible[current_sound] != 0)) {
@@ -1748,7 +1759,7 @@ void play_next_sound() {
 #ifdef USE_POSITIONAL_STEREO
             use_queued_sound_src(true);
 #endif
-            play_sound_from_buffer(sound_pointers[current_sound]);
+            play_sound_from_buffer_at(sound_pointers[current_sound], get_feather_music_pos());
 #ifdef USE_POSITIONAL_STEREO
             use_queued_sound_src(false);
 #endif

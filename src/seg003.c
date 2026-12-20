@@ -380,6 +380,11 @@ void test_timings(test_timing_state_type* state) {
 }
 #endif
 
+// Ticks of 1/60 second per frame (smaller is faster).
+int get_game_speed(void) {
+	return Kid.sword == sword_2_drawn ? /*6*/ custom->fight_speed : /*5*/ custom->base_speed;
+}
+
 // seg003:04F8
 // Returns a level number:
 // - The current level if it was restarted.
@@ -400,13 +405,7 @@ int play_level_2() {
 #ifdef USE_REPLAY
 		if (need_replay_cycle) replay_cycle();
 #endif
-		if (Kid.sword == sword_2_drawn) {
-			// speed when fighting (smaller is faster)
-			set_timer_length(timer_1, /*6*/ custom->fight_speed);
-		} else {
-			// speed when not fighting (smaller is faster)
-			set_timer_length(timer_1, /*5*/ custom->base_speed);
-		}
+		set_timer_length(timer_1, get_game_speed());
 		guardhp_delta = 0;
 		hitp_delta = 0;
 		timers();
