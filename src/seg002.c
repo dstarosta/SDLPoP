@@ -1305,6 +1305,16 @@ void check_sword_hurting() {
 	}
 }
 
+#ifdef FIX_PUSH_GUARD_INTO_WALL
+static bool is_wall_between_fighters() {
+	if (!fixes->fix_push_guard_into_wall || Char.room != Opp.room) return false;
+	for (int col = MIN(Char.curr_col, Opp.curr_col) + 1; col < MAX(Char.curr_col, Opp.curr_col); ++col) {
+		if (get_tile(Char.room, col, Char.curr_row) == tiles_20_wall) return true;
+	}
+	return false;
+}
+#endif
+
 // seg002:0D56
 void check_hurting() {
 	short opp_frame, char_frame, distance, min_hurt_range;
@@ -1313,6 +1323,14 @@ void check_hurting() {
 	char_frame = Char.frame;
 	// frames 153..154: poking with sword
 	if (char_frame != frame_153_strike_3 && char_frame != frame_154_poking) return;
+#ifdef FIX_PUSH_GUARD_INTO_WALL
+	if (is_wall_between_fighters()) {
+		if (char_frame == frame_154_poking) {
+			play_sound_from_sword(&Char, sound_11_sword_moving);
+		}
+		return;
+	}
+#endif
 	// If char is poking ...
 	distance = char_opp_dist();
 	opp_frame = Opp.frame;

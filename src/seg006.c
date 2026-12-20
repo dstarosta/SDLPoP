@@ -1091,6 +1091,18 @@ void check_on_floor() {
 				set_redraw_full(curr_tilepos, 1);
 			} else {
 
+#ifdef FIX_FALLING_THROUGH_FLOOR_DURING_SWORD_STRIKE
+				// The weight shifts by up to 16 pixels between the sword frames: no fall while there is floor under the fighting stance.
+				if (fixes->fix_falling_through_floor_during_sword_strike && Char.alive < 0 &&
+					Char.frame >= frame_150_parry && Char.frame < frame_177_spiked
+				) {
+					int col = get_tile_div_mod_m7(char_dx_forward(-13)); // frame_171_stand_with_sword's weight
+					if (tile_is_floor(get_tile(Char.room, col, Char.curr_row))) {
+						return;
+					}
+				}
+#endif
+
 #ifdef FIX_STAND_ON_THIN_AIR
 				if (fixes->fix_stand_on_thin_air &&
 					Char.frame >= frame_110_stand_up_from_crouch_1 && Char.frame <= frame_119_stand_up_from_crouch_10)

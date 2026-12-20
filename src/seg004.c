@@ -147,6 +147,46 @@ int get_right_wall_xpos(int room,int column,int row) {
 	}
 }
 
+#ifdef FIX_PUSH_GUARD_INTO_WALL
+// How far to move Char out of the wall his body (edge: its x on that side) reaches into on that side (-1: left, 1: right).
+static int wall_overlap(int side, int edge) {
+	int col = Char.curr_col;
+	int edge_col = get_tile_div_mod_m7(edge);
+	if (get_tile(Char.room, col, Char.curr_row) == tiles_20_wall && get_tile(Char.room, col - side, Char.curr_row) == tiles_20_wall) {
+		return 0;
+	}
+	while (get_tile(Char.room, col, Char.curr_row) != tiles_20_wall) {
+		if ((side > 0) ? (col >= edge_col) : (col <= edge_col)) return 0;
+		col += side;
+	}
+	coll_tile_left_xpos = x_bump[FIRST_ONSCREEN_COLUMN] + TILE_MIDX + col * TILE_SIZEX;
+	int wall_x = (side > 0) ? get_left_wall_xpos(Char.room, col, Char.curr_row) : get_right_wall_xpos(Char.room, col, Char.curr_row);
+	return ((side > 0) ? (edge > wall_x) : (edge < wall_x)) ? wall_x - edge : 0;
+}
+
+// A fighter turning beside a wall or hit there can reach into it without a bump, and the next hit took him through.
+static void fighter_out_of_wall() {
+	if (!fixes->fix_push_guard_into_wall || Char.sword != sword_2_drawn || Char.alive >= 0 ||
+		(Char.action != actions_0_stand && Char.action != actions_1_run_jump &&
+		Char.action != actions_5_bumped && Char.action != actions_7_turn)
+	) {
+		return;
+	}
+	load_fram_det_col();
+	load_frame_to_obj();
+	set_char_collision();
+	int front = (Char.direction < dir_0_right) ? -1 : 1;
+	int delta_x = wall_overlap(-front, (front > 0) ? char_x_left_coll : char_x_right_coll);
+	if (delta_x == 0 && get_tile_at_char() != tiles_20_wall) {
+		delta_x = wall_overlap(front, (front > 0) ? char_x_right_coll : char_x_left_coll);
+	}
+	if (delta_x != 0) {
+		Char.x += delta_x;
+		load_fram_det_col();
+	}
+}
+#endif
+
 // seg004:029D
 void check_bumped() {
 	if (
@@ -174,6 +214,9 @@ void check_bumped() {
 #endif // FIX_TWO_COLL_BUG
 
 	}
+#ifdef FIX_PUSH_GUARD_INTO_WALL
+	fighter_out_of_wall();
+#endif
 }
 
 // seg004:02D2
@@ -564,6 +607,9 @@ void check_guard_bumped() {
 			}
 		}
 	}
+#ifdef FIX_PUSH_GUARD_INTO_WALL
+	fighter_out_of_wall();
+#endif
 }
 
 // seg004:0989
