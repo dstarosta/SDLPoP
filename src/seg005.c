@@ -204,7 +204,7 @@ void land() {
 				} else {
 					seq_id = seq_17_soft_land; // crouch (soft land)
 				}
-				if (Char.charid == charid_0_kid) {
+				if (Char.charid == charid_0_kid && !is_kid_floating()) {
 					play_sound(sound_17_soft_land); // soft land (crouch)
 					is_guard_notice = 1;
 				}

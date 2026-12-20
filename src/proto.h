@@ -312,6 +312,7 @@ void loadshad_and_opp(void);
 void saveshad_and_opp(void);
 void reset_obj_clip(void);
 void x_to_xh_and_xl(int xpos, sbyte* xh_addr, sbyte* xl_addr);
+bool is_kid_floating(void);
 void fall_accel(void);
 void fall_speed(void);
 void check_action(void);

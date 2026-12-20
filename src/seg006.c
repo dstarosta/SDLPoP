@@ -567,6 +567,14 @@ int obj_dx_forward(int delta_x) {
 	return obj_x;
 }
 
+static bool is_char_in_feather_fall(void) {
+#ifdef FIX_FEATHER_FALL_AFFECTS_GUARDS
+	// Only the prince should be affected if the fix is on.
+	if (fixes->fix_feather_fall_affects_guards && Char.charid != charid_0_kid) return false;
+#endif
+	return is_feather_fall != 0;
+}
+
 // seg006:0254
 void play_seq() {
 	for (;;) {
@@ -585,7 +593,7 @@ void play_seq() {
 				Char.direction = ~Char.direction;
 				break;
 			case SEQ_JMP_IF_FEATHER: // jump if feather
-				if (!is_feather_fall) {
+				if (!is_char_in_feather_fall()) {
 					++Char.curr_seq;
 					++Char.curr_seq;
 					break;
@@ -639,7 +647,7 @@ void play_seq() {
 						break;
 					case SND_BUMP: // bump
 						play_sound(sound_8_bumped); // touching a wall
-						is_guard_notice = 1;
+						if (!is_kid_floating()) is_guard_notice = 1;
 						break;
 					case SND_DRINK: // drink
 						play_sound(sound_18_drink); // drink
@@ -876,15 +884,19 @@ void x_to_xh_and_xl(int xpos, sbyte* xh_addr, sbyte* xl_addr) {
 #endif
 }
 
+// The prince lands without a sound during a feather fall, and guards don't notice his landings and bumps.
+bool is_kid_floating(void) {
+#ifdef USE_SUPER_HIGH_JUMP
+	return fixes->enable_super_high_jump && is_feather_fall && Char.charid == charid_0_kid;
+#else
+	return false;
+#endif
+}
+
 // seg006:057C
 void fall_accel() {
 	if (Char.action == actions_4_in_freefall) {
-		if (is_feather_fall
-#ifdef FIX_FEATHER_FALL_AFFECTS_GUARDS
-			// Only the prince should be affected if the fix is on.
-			&& (!fixes->fix_feather_fall_affects_guards || Char.charid == charid_0_kid)
-#endif
-		) {
+		if (is_char_in_feather_fall()) {
 			Char.fall_y += FALLING_SPEED_ACCEL_FEATHER;
 			if (Char.fall_y > FALLING_SPEED_MAX_FEATHER) Char.fall_y = FALLING_SPEED_MAX_FEATHER;
 		} else {
@@ -1703,7 +1715,12 @@ void check_press() {
 		get_tile_above_char();
 	} else if (action == actions_7_turn || action == actions_5_bumped || action < actions_2_hang_climb) {
 		// frame 79: jumping up
+#ifdef USE_SUPER_HIGH_JUMP
+		// timers() breaks it at the top of a super high jump
+		if ((!fixes->enable_super_high_jump || super_jump_timer == 0) && frame == frame_79_jumphang && get_tile_above_char() == tiles_11_loose) {
+#else
 		if (frame == frame_79_jumphang && get_tile_above_char() == tiles_11_loose) {
+#endif
 			// break a loose floor from above
 			make_loose_fall(1);
 		} else {

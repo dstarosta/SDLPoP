@@ -349,7 +349,7 @@ void bumped_floor(sbyte push_direction) {
 
 // seg004:05F1
 void bumped_sound() {
-	is_guard_notice = 1;
+	if (!is_kid_floating()) is_guard_notice = 1;
 	play_sound(sound_8_bumped); // touching a wall
 }
 

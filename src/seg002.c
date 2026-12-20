@@ -667,6 +667,12 @@ int goto_other_room(short direction) {
 		// up
 		Char.y += 189;
 		Char.curr_row = y_to_row_mod4(Char.y);
+#ifdef USE_SUPER_HIGH_JUMP
+		// Rising through the bottom of the room above: y 192..198 gives row -1 (above the room) instead of the bottom one.
+		if (fixes->enable_super_high_jump && super_jump_timer > 0 && Char.curr_row < 0) {
+			Char.curr_row = 2;
+		}
+#endif
 		opposite_dir = 3;
 	} else {
 		// down
@@ -1324,6 +1330,15 @@ void check_hurting() {
 			}
 			distance = char_opp_dist();
 			if (distance >= min_hurt_range && distance < 29) {
+#ifdef USE_SUPER_HIGH_JUMP
+				// The guard can't reach the prince high above the floor.
+				if (fixes->enable_super_high_jump && Opp.charid == charid_0_kid &&
+					(super_jump_timer > 0 || Opp.action == actions_3_in_midair || Opp.action == actions_4_in_freefall) &&
+					y_land[Opp.curr_row + 1] - Opp.y >= 37
+				) {
+					guard_refrac = 5;
+				} else
+#endif
 				Opp.action = actions_99_hurt;
 			}
 		}

@@ -580,6 +580,7 @@ void timers() {
 		    if (get_tile(super_jump_room, super_jump_col, super_jump_row) == tiles_11_loose &&
 		            (curr_room_tiles[curr_tilepos] & 0x20) == 0) {
 		        make_loose_fall(1); // knocks the true loose tile above
+		        is_guard_notice = 1;
 		        do_knock(super_jump_room, super_jump_row); // shakes the rest of loose tiles
 		    } else if (curr_tile2 == tiles_20_wall || tile_is_floor(curr_tile2)) {
 		        if (super_jump_row < 2) {
