@@ -1263,7 +1263,7 @@ bool check_grab_run_jump() {
     short char_room_m1 = Char.room - 1;
     if (Char.action == actions_1_run_jump &&
             (is_jump || is_running_jump) &&
-            control_x == CONTROL_RELEASED && control_y == CONTROL_HELD_UP) {
+            control_x == CONTROL_RELEASED && control_y == CONTROL_HELD_UP && !is_tapestry_before_jumper()) {
         if (can_grab_front_above()) { // can grab a ledge at a specific frame during a jump
             short grab_tile = curr_tile2;
             short grab_col = tile_col;

@@ -1311,7 +1311,7 @@ static bool is_wall_between_fighters() {
 	for (int col = MIN(Char.curr_col, Opp.curr_col) + 1; col < MAX(Char.curr_col, Opp.curr_col); ++col) {
 		if (get_tile(Char.room, col, Char.curr_row) == tiles_20_wall) return true;
 	}
-	return false;
+	return is_gate_between_fighters();
 }
 #endif
 

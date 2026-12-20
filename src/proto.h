@@ -233,6 +233,12 @@ void bumped_floor(sbyte direction);
 void bumped_sound(void);
 void clear_coll_rooms(void);
 int can_bump_into_gate(void);
+#ifdef USE_JUMP_GRAB
+bool is_tapestry_before_jumper(void);
+#endif
+#ifdef FIX_PUSH_GUARD_INTO_WALL
+bool is_gate_between_fighters(void);
+#endif
 int get_edge_distance(void);
 void check_chomped_kid(void);
 void chomped(void);

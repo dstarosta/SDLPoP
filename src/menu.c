@@ -614,7 +614,7 @@ setting_type gameplay_settings[] = {
 		{.id = SETTING_FIX_PUSH_GUARD_INTO_WALL, .style = SETTING_STYLE_TOGGLE,
 				.linked = &fixes_saved.fix_push_guard_into_wall, .required = &use_fixes_and_enhancements,
 				.text = "Fix fighting through walls",
-				.explanation = "Prince or guard can be pushed into walls and through them in a sword fight, and can be hit through a wall."},
+				.explanation = "Prince or guard can be pushed through walls, closed gates and tapestries in a sword fight, and be hit through them. A falling guard can pass through a closed gate."},
 		{.id = SETTING_FIX_JUMP_THROUGH_WALL_ABOVE_GATE, .style = SETTING_STYLE_TOGGLE,
 				.linked = &fixes_saved.fix_jump_through_wall_above_gate, .required = &use_fixes_and_enhancements,
 				.text = "Fix jump through wall above gate",

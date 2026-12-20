@@ -147,6 +147,16 @@ int get_right_wall_xpos(int room,int column,int row) {
 	}
 }
 
+#ifdef USE_JUMP_GRAB
+// Jumping to the left, he is not yet past the tapestry at the right side of his tile.
+bool is_tapestry_before_jumper() {
+	int tile = get_tile_at_char();
+	int tapestry_x = x_bump[Char.curr_col + FIRST_ONSCREEN_COLUMN] + TILE_MIDX + wall_dist_from_left[1];
+	return (tile == tiles_7_doortop_with_floor || tile == tiles_12_doortop) &&
+		Char.direction == dir_FF_left && char_x_right_coll > tapestry_x;
+}
+#endif
+
 #ifdef FIX_PUSH_GUARD_INTO_WALL
 // How far to move Char out of the wall his body (edge: its x on that side) reaches into on that side (-1: left, 1: right).
 static int wall_overlap(int side, int edge) {
@@ -164,11 +174,56 @@ static int wall_overlap(int side, int edge) {
 	return ((side > 0) ? (edge > wall_x) : (edge < wall_x)) ? wall_x - edge : 0;
 }
 
+// A closed gate or a tapestry is a thin barrier at the right side of its tile.
+static bool is_gate_closed(int col) {
+	int tile = get_tile(Char.room, col, Char.curr_row);
+	return tile == tiles_7_doortop_with_floor || tile == tiles_12_doortop ||
+		(tile == tiles_4_gate && curr_room_modif[curr_tilepos] < 188 && can_bump_into_gate());
+}
+
+static int char_body_middle() {
+	load_fram_det_col();
+	load_frame_to_obj();
+	set_char_collision();
+	return (char_x_left_coll + char_x_right_coll) / 2;
+}
+
+bool is_gate_between_fighters() {
+	char_type saved_char = Char;
+	Char = Opp;
+	int opp_x = char_body_middle();
+	Char = saved_char;
+	int char_x = char_body_middle();
+	for (int col = MAX(get_tile_div_mod_m7(MIN(char_x, opp_x)) - 1, -1); col <= MIN(get_tile_div_mod_m7(MAX(char_x, opp_x)), 9); ++col) {
+		int gate_x = x_bump[col + FIRST_ONSCREEN_COLUMN] + TILE_MIDX + (wall_dist_from_left[1] + TILE_RIGHTX) / 2;
+		if ((char_x < gate_x) != (opp_x < gate_x) && is_gate_closed(col)) return true;
+	}
+	return false;
+}
+
+// Pushes him off a gate on the side where most of his body is.
+static int gate_overlap() {
+	int middle = (char_x_left_coll + char_x_right_coll) / 2;
+	for (int col = MAX(get_tile_div_mod_m7(char_x_left_coll) - 1, -1); col <= MIN(get_tile_div_mod_m7(char_x_right_coll), 9); ++col) {
+		if (!is_gate_closed(col)) continue;
+		int tile_x = x_bump[col + FIRST_ONSCREEN_COLUMN] + TILE_MIDX;
+		int left_x = tile_x + wall_dist_from_left[1];
+		int right_x = tile_x + TILE_RIGHTX - wall_dist_from_right[1];
+		if (char_x_right_coll > left_x && char_x_left_coll < right_x) {
+			return (middle * 2 < left_x + right_x) ? MAX(left_x - char_x_right_coll, -5) : MIN(right_x - char_x_left_coll, 5);
+		}
+	}
+	return 0;
+}
+
 // A fighter turning beside a wall or hit there can reach into it without a bump, and the next hit took him through.
 static void fighter_out_of_wall() {
-	if (!fixes->fix_push_guard_into_wall || Char.sword != sword_2_drawn || Char.alive >= 0 ||
+	if (!fixes->fix_push_guard_into_wall) return;
+	bool is_guard = Char.charid == charid_2_guard || Char.charid == charid_4_skeleton || Char.charid == charid_6_vizier;
+	bool falling_guard = is_guard && Char.action == actions_4_in_freefall;
+	if (!falling_guard && ((!is_guard && Char.sword != sword_2_drawn) || Char.alive >= 0 ||
 		(Char.action != actions_0_stand && Char.action != actions_1_run_jump &&
-		Char.action != actions_5_bumped && Char.action != actions_7_turn)
+		Char.action != actions_5_bumped && Char.action != actions_7_turn))
 	) {
 		return;
 	}
@@ -180,7 +235,14 @@ static void fighter_out_of_wall() {
 	if (delta_x == 0 && get_tile_at_char() != tiles_20_wall) {
 		delta_x = wall_overlap(front, (front > 0) ? char_x_right_coll : char_x_left_coll);
 	}
+	if (delta_x == 0) {
+		delta_x = gate_overlap();
+	}
 	if (delta_x != 0) {
+		if (falling_guard) {
+			delta_x = MAX(MIN(delta_x, 5), -5);
+			Char.fall_x = 0;
+		}
 		Char.x += delta_x;
 		load_fram_det_col();
 	}
@@ -539,6 +601,9 @@ void chomped() {
 // seg004:0833
 void check_gate_push() {
 	// Closing gate pushes Kid
+#ifdef FIX_PUSH_GUARD_INTO_WALL
+	if (fixes->fix_push_guard_into_wall && Char.sword == sword_2_drawn) return; // fighter_out_of_wall() pushes him
+#endif
 	short frame = Char.frame;
 	if (Char.action == actions_7_turn ||
 		frame == frame_15_stand || // stand
