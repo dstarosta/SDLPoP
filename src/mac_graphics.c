@@ -78,9 +78,14 @@ static bool mac_index_loaded = false;
 static const char* graphics_names[] = {"auto", "dos", "mac", "snes"};
 
 // The "dos", "mac" or "snes" option, which also skips the splash screen's choice; 0 without one.
+// A video mode option (ega, tga, cga, herc, hga) is for the DOS graphics only, so it means "dos".
 byte graphics_option(void) {
 	for (int i = 1; i < COUNT(graphics_names); ++i) {
 		if (check_param(graphics_names[i]) != NULL) return (byte)i;
+	}
+	static const char* video_modes[] = {"ega", "tga", "cga", "herc", "hga"};
+	for (int i = 0; i < COUNT(video_modes); ++i) {
+		if (check_param(video_modes[i]) != NULL) return 1;
 	}
 	return 0;
 }
