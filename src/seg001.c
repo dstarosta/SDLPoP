@@ -584,13 +584,11 @@ void reset_cutscene() {
 void do_flash(short color) {
 	// stub
 	if (color) {
-		if (graphics_mode == gmMcgaVga) {
+		if (graphics_mode == gmMcgaVga || graphics_mode == gmEga || graphics_mode == gmTga || graphics_mode == gmCga) {
 			reset_timer(timer_2);
 			set_timer_length(timer_2, 2);
 			set_bg_attr(0, color);
 			if (color != 0) do_simple_wait(timer_2); // give some time to show the flash
-		} else if (graphics_mode == gmEga || graphics_mode == gmTga || graphics_mode == gmCga) {
-			set_bg_attr(0, color);
 		} else {
 			// ...
 		}

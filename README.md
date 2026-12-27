@@ -136,12 +136,13 @@ See their contents for license information.
 * `stdsnd` -- Use PC speaker sounds.
 * `sblaster` -- Use digital sounds and Adlib/Sound Blaster MIDI sounds (Disables MT-32 MIDI emulation).
 * `adlib` -- Play everything on the Adlib, with no digitized sounds: the sound effects come from MT32SND1 and MT32SND2 (in `data/`), as in version 1.3 of the original game.
+* `vga` -- Show the game in 256 colors, with the DOS graphics.
 * `ega` -- Show the game in 16 colors, as on an EGA card. Needs EDUNGEON.DAT and EPALACE.DAT from the original game, in the game's folder or in `data/`.
 * `tga` -- Show the game as on a Tandy 1000. It looks the same as `ega` and needs the same files.
 * `cga` -- Show the game in 4 colors, as on a CGA card. Needs CDUNGEON.DAT and CPALACE.DAT from the original game, in the game's folder or in `data/`.
 * `herc` or `hga` -- Show the game as on a Hercules card and its amber monochrome monitor. With `use_correct_aspect_ratio` on, the window shows the card's whole 720x348 screen at 4:3, with the picture in its middle; with it off, the picture fills the window. Needs the same files as `cga`.
 
-`ega`, `tga`, `cga` and `herc` work only with the DOS graphics; with the Mac or SNES graphics they are ignored.
+`vga`, `ega`, `tga`, `cga` and `herc` start the game with the DOS graphics, even if the `graphics` setting is Mac or SNES. Together with the `mac` or `snes` option they are ignored.
 
 **The following don't exist in the original game:**
 

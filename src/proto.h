@@ -666,6 +666,11 @@ image_type* method_3_blit_mono(image_type* image,int xpos,int ypos,int blitter,b
 const rect_type* method_5_rect(const rect_type* rect,int blit,byte color);
 void draw_rect_with_alpha(const rect_type* rect, byte color, byte alpha);
 image_type* method_6_blit_img_to_scr(image_type* image,int xpos,int ypos,int blit);
+bool is_dos_index_image(const image_type* image);
+void set_image_palette_row(image_type* image, int row);
+int get_image_palette_row(image_type* image);
+void draw_shadow_image(image_type* image, int xpos, int ypos, int xor_offset);
+void draw_snes_shadow_image(image_type* image, int chtab_id, int xpos, int ypos);
 void reset_timer(int timer_index);
 extern int wait_time[NUM_TIMERS];
 double get_ticks_per_sec(int timer_index);

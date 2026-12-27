@@ -92,6 +92,7 @@ typedef struct back_table_type {
 	short physical_y;
 	short physical_clip_bottom; // -1: no extra clip; otherwise exclusive native Y.
 	short physical_clip_top; // -1: no extra clip.
+	short physical_clip_left; // -1: no extra clip.
 	byte use_physical;
 	short physical_w, physical_h;
 	Uint32 fill_rgb;
@@ -178,6 +179,7 @@ enum blitters {
 	// It seems to me that the "or" blitter can be safely replaced with the "transparent" blitter.
 	blitters_2_or = 2,
 	blitters_3_xor = 3, // used for the shadow
+	blitters_shadow = 4, // the shadow: DOS "or", then "xor" one pixel to the right, on colour numbers; Mac changes some colors; SNES adds grays
 	blitters_white = 8,
 	blitters_9_black = 9,
 	blitters_10h_transp = 0x10,

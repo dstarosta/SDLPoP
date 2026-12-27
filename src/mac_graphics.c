@@ -78,12 +78,12 @@ static bool mac_index_loaded = false;
 static const char* graphics_names[] = {"auto", "dos", "mac", "snes"};
 
 // The "dos", "mac" or "snes" option, which also skips the splash screen's choice; 0 without one.
-// A video mode option (ega, tga, cga, herc, hga) is for the DOS graphics only, so it means "dos".
+// A video mode option (vga, ega, tga, cga, herc, hga) is for the DOS graphics only, so it means "dos".
 byte graphics_option(void) {
 	for (int i = 1; i < COUNT(graphics_names); ++i) {
 		if (check_param(graphics_names[i]) != NULL) return (byte)i;
 	}
-	static const char* video_modes[] = {"ega", "tga", "cga", "herc", "hga"};
+	static const char* video_modes[] = {"vga", "ega", "tga", "cga", "herc", "hga"};
 	for (int i = 0; i < COUNT(video_modes); ++i) {
 		if (check_param(video_modes[i]) != NULL) return 1;
 	}
@@ -764,72 +764,43 @@ void draw_native_image_physical(image_type* image, int physical_x, int physical_
 	}
 }
 
-// XOR in physical pixels, skipping transparent pixels.
-static void draw_native_xor(image_type* image, int physical_x, int physical_y) {
-	SDL_Rect destination = {physical_x, physical_y, image->w, image->h};
-	SDL_Rect clip, visible;
-	SDL_GetSurfaceClipRect(current_target_surface, &clip);
-	if (!SDL_GetRectIntersection(&destination, &clip, &visible)) return;
-	SDL_Surface* source = convert_image_to_argb(image);
-	SDL_Surface* result = SDL_CreateSurface(visible.w, visible.h, SDL_PIXELFORMAT_ARGB8888);
-	if (source == NULL || result == NULL) {
-		sdlperror("draw_native_xor: allocate surfaces");
-		SDL_DestroySurface(source);
-		SDL_DestroySurface(result);
-		return;
+// The Mac game draws the shadow as the prince with these 13 colors replaced; it has no "or" or "xor".
+static const Uint32 shadow_colors[][2] = {
+	{0xA66319, 0x999999}, {0xFFA342, 0xCCCCCC}, {0xFFCF6B, 0xFAFAFA}, // skin
+	{0x000087, 0x100060}, {0x265EFF, 0x003080}, {0x6EB8FF, 0x106090}, // turban
+	{0xBD0004, 0x800000}, {0xFF1000, 0xB00000}, // vest
+	{0x787D7D, 0x333333}, {0xBDC2CA, 0x666666}, {0xF8F8F8, 0x999999}, // trousers
+	{0xDC4A00, 0x703010}, {0xFF8B46, 0x905010}, // shoes
+};
+
+static Uint32 shadow_pixel(Uint32 pixel) {
+	for (int i = 0; i < COUNT(shadow_colors); ++i) {
+		if ((pixel & 0xFFFFFF) == shadow_colors[i][0]) return (pixel & 0xFF000000) | shadow_colors[i][1];
 	}
-	SDL_BlendMode saved_blend;
-	SDL_GetSurfaceBlendMode(current_target_surface, &saved_blend);
-	SDL_SetSurfaceBlendMode(current_target_surface, SDL_BLENDMODE_NONE);
-	SDL_Rect local = {0, 0, visible.w, visible.h};
-	SDL_BlitSurface(current_target_surface, &visible, result, &local);
-	SDL_SetSurfaceBlendMode(current_target_surface, saved_blend);
-	if (SDL_LockSurface(source) && SDL_LockSurface(result)) {
-		for (int y = 0; y < visible.h; ++y) {
-			Uint32* src = (Uint32*)((byte*)source->pixels + (visible.y - physical_y + y) * source->pitch);
-			Uint32* dst = (Uint32*)((byte*)result->pixels + y * result->pitch);
-			for (int x = 0; x < visible.w; ++x) {
-				Uint32 color = src[visible.x - physical_x + x];
-				if (color & 0xFF000000) dst[x] ^= color & 0xFFFFFF;
-			}
-		}
-		SDL_UnlockSurface(source);
-		SDL_UnlockSurface(result);
-		SDL_SetSurfaceBlendMode(result, SDL_BLENDMODE_NONE);
-		SDL_BlitSurface(result, NULL, current_target_surface, &visible);
-	}
-	SDL_DestroySurface(source);
-	SDL_DestroySurface(result);
-	if (need_drects) {
-		add_physical_drect(visible.x, visible.y, visible.w, visible.h);
-	}
+	return pixel;
 }
 
 void draw_native_image_physical_blit(image_type* image, int physical_x, int physical_y, int blit) {
 	if (image == NULL) return;
-	if (blit == blitters_3_xor) {
-		draw_native_xor(image, physical_x, physical_y);
-		return;
-	}
-	if (blit != blitters_9_black) {
+	if (blit != blitters_9_black && blit != blitters_shadow) {
 		draw_native_image_physical(image, physical_x, physical_y);
 		return;
 	}
-	// The black blitter is an occlusion mask: keep the alpha, paint every opaque pixel black.
-	SDL_Surface* black_mask = convert_image_to_argb(image);
-	if (black_mask == NULL) {
+	// The black blitter is an occlusion mask: keep the alpha, paint every opaque pixel black. The shadow changes some colors.
+	SDL_Surface* recolored = convert_image_to_argb(image);
+	if (recolored == NULL) {
 		sdlperror("draw_native_image_physical_blit: convert");
 		return;
 	}
-	if (SDL_LockSurface(black_mask)) {
-		for (int y = 0; y < black_mask->h; ++y) {
-			Uint32* pixel = (Uint32*)((byte*)black_mask->pixels + y * black_mask->pitch);
-			for (int x = 0; x < black_mask->w; ++x) {
-				pixel[x] &= 0xFF000000;
+	if (SDL_LockSurface(recolored)) {
+		for (int y = 0; y < recolored->h; ++y) {
+			Uint32* pixel = (Uint32*)((byte*)recolored->pixels + y * recolored->pitch);
+			for (int x = 0; x < recolored->w; ++x) {
+				pixel[x] = blit == blitters_shadow ? shadow_pixel(pixel[x]) : pixel[x] & 0xFF000000;
 			}
 		}
-		SDL_UnlockSurface(black_mask);
+		SDL_UnlockSurface(recolored);
 	}
-	draw_native_image_physical(black_mask, physical_x, physical_y);
-	SDL_DestroySurface(black_mask);
+	draw_native_image_physical(recolored, physical_x, physical_y);
+	SDL_DestroySurface(recolored);
 }

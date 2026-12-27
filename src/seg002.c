@@ -181,8 +181,8 @@ loc_left_guard_tile:
 	Char.x = level.guards_x[room_minus_1];
 	Char.curr_col = get_tile_div_mod_m7(Char.x);
 	Char.direction = level.guards_dir[room_minus_1];
-	// only regular guards have different colors (and only on VGA)
-	if (graphics_mode == gmMcgaVga && custom->tbl_guard_type[current_level] == 0) {
+	// Only regular guards have different colors. Only VGA shows them, but every mode keeps them for saved games.
+	if (custom->tbl_guard_type[current_level] == 0) {
 		curr_guard_color = level.guards_color[room_minus_1];
 	} else {
 		curr_guard_color = 0;

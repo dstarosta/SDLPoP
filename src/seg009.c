@@ -969,6 +969,8 @@ SDL_Surface* load_png_file_as_surface(const char* path) {
 	return surface;
 }
 
+#define ONE_BIT_PROPERTY "sdlpop.one_bit" // a 1-bit image in the DOS files: only a mask
+
 // Load a PNG from memory. SDL3 Image was very slow at loading PNGs in batches
 // so we switched to stb_image (and stb_image_write for screenshot.c).
 //
@@ -1082,6 +1084,7 @@ static image_type* load_png_image(const void* png_data, int png_size) {
 	memcpy(surface_palette, plte, plte_count * sizeof(SDL_Color));
 	surface_palette[0].a = SDL_ALPHA_TRANSPARENT;
 	int pal_size = SDL_max(plte_count, 16);
+	SDL_SetBooleanProperty(SDL_GetSurfaceProperties(surface), ONE_BIT_PROPERTY, plte_count <= 2);
 	SDL_Palette* sdl_palette = SDL_CreatePalette(pal_size);
 
 	if (sdl_palette) {
@@ -1308,7 +1311,7 @@ static image_type* load_dos_image(int resource_id, dat_pal_type* palette) {
 			image = load_png_image(image_data, size);
 			if (image != NULL) {
 				SDL_Palette* png_palette = SDL_GetSurfacePalette(image);
-				four_bit = png_palette != NULL && png_palette->ncolors > 2;
+				four_bit = png_palette != NULL;
 			}
 			break;
 	}
@@ -1320,6 +1323,9 @@ static image_type* load_dos_image(int resource_id, dat_pal_type* palette) {
 		if (!SDL_SetSurfaceColorKey(image, true, 0)) {
 			sdlperror("load_image: SDL_SetSurfaceColorKey");
 			quit(1);
+		}
+		if (graphics_mode == gmMcgaVga && palette != NULL && palette->row_bits != 0) {
+			set_image_palette_row(image, find_first_pal_row(palette->row_bits));
 		}
 	}
 	return image;
@@ -1379,17 +1385,21 @@ int set_joy_mode() {
 	return is_joyst_mode;
 }
 
+static void add_color_numbers(SDL_Surface* surface);
+static byte* get_color_numbers(SDL_Surface* surface);
+
 // seg009:178B
 surface_type* make_offscreen_buffer(const rect_type* rect) {
 	// stub
 	int scale = get_render_scale();
 #ifndef USE_ALPHA
 	// Bit order matches onscreen buffer, good for fading.
-	return SDL_CreateSurface(rect->right * scale, rect->bottom * scale, SURFACE_FORMAT_24BPP);
+	surface_type* surface = SDL_CreateSurface(rect->right * scale, rect->bottom * scale, SURFACE_FORMAT_24BPP);
 #else
-	return SDL_CreateSurface(rect->right * scale, rect->bottom * scale, SURFACE_FORMAT_32BPP);
+	surface_type* surface = SDL_CreateSurface(rect->right * scale, rect->bottom * scale, SURFACE_FORMAT_32BPP);
 #endif
-	//return surface;
+	add_color_numbers(surface);
+	return surface;
 }
 
 // seg009:17BD
@@ -2298,6 +2308,7 @@ peel_type* read_peel_from_screen(const rect_type* rect) {
 		quit(1);
 	}
 	mark_native_resolution_image(peel_surface);
+	if (get_color_numbers(current_target_surface) != NULL) add_color_numbers(peel_surface);
 	result->peel = peel_surface;
 	rect_type target_rect = {0, 0, rect->right - rect->left, rect->bottom - rect->top};
 	method_1_blit_rect(result->peel, current_target_surface, &target_rect, rect, 0);
@@ -3213,6 +3224,91 @@ static void copy_text_mask(SDL_Surface* source, const SDL_Rect* source_rect, SDL
 	}
 }
 
+// The DOS colour number of each pixel of offscreen_surface and of the peels: what the DOS game has in its video memory.
+#define COLOR_NUMBERS_PROPERTY "sdlpop.color_numbers"
+#define PALETTE_ROW_PROPERTY "sdlpop.palette_row"
+
+static void free_color_numbers(void* userdata, void* value) {
+	SDL_free(value);
+}
+
+static byte* get_color_numbers(SDL_Surface* surface) {
+	if (surface == NULL) return NULL;
+	return SDL_GetPointerProperty(SDL_GetSurfaceProperties(surface), COLOR_NUMBERS_PROPERTY, NULL);
+}
+
+static void add_color_numbers(SDL_Surface* surface) {
+	if (surface == NULL || uses_mac_graphics() || uses_snes_graphics()) return;
+	byte* numbers = SDL_calloc(surface->w, surface->h);
+	if (numbers != NULL) {
+		SDL_SetPointerPropertyWithCleanup(SDL_GetSurfaceProperties(surface), COLOR_NUMBERS_PROPERTY, numbers, free_color_numbers, NULL);
+	}
+}
+
+// The VGA palette row the image's 4-bit pixels use.
+void set_image_palette_row(image_type* image, int row) {
+	SDL_SetNumberProperty(SDL_GetSurfaceProperties(image), PALETTE_ROW_PROPERTY, row);
+}
+
+int get_image_palette_row(image_type* image) {
+	return (int)SDL_GetNumberProperty(SDL_GetSurfaceProperties(image), PALETTE_ROW_PROPERTY, 0);
+}
+
+static byte image_pixel_to_color_number(int pixel, int palette_row) {
+	if (graphics_mode != gmMcgaVga) return pixel & 15; // 16 + the colour, see convert_image_to_ega()
+	return pixel == 0 ? 0 : pixel + palette_row * 16;
+}
+
+static bool get_visible_rect(SDL_Surface* target, const SDL_Rect* rect, SDL_Rect* visible) {
+	SDL_Rect clip;
+	SDL_GetSurfaceClipRect(target, &clip);
+	return SDL_GetRectIntersection(rect, &clip, visible);
+}
+
+static void fill_color_numbers(SDL_Surface* target, const SDL_Rect* rect, byte color) {
+	byte* numbers = get_color_numbers(target);
+	SDL_Rect visible;
+	if (numbers == NULL || !get_visible_rect(target, rect, &visible)) return;
+	for (int y = visible.y; y < visible.y + visible.h; ++y) {
+		memset(numbers + y * target->w + visible.x, color, visible.w);
+	}
+}
+
+// Moves the colour numbers along with an image drawn at (left, top). A color other than -1 is drawn instead of the image's.
+static void draw_color_numbers(SDL_Surface* target, SDL_Surface* image, const SDL_Rect* source_rect, int left, int top, bool transparent, int color) {
+	byte* numbers = get_color_numbers(target);
+	SDL_Rect dest_rect = {left, top, source_rect->w, source_rect->h};
+	SDL_Rect visible;
+	if (numbers == NULL || !get_visible_rect(target, &dest_rect, &visible)) return;
+	const byte* source_numbers = get_color_numbers(image);
+	int palette_row = get_image_palette_row(image);
+	for (int y = visible.y; y < visible.y + visible.h; ++y) {
+		int source_y = source_rect->y + y - top;
+		if (source_y < 0 || source_y >= image->h) continue;
+		const byte* source_row = (const byte*)image->pixels + source_y * image->pitch;
+		byte* target_row = numbers + y * target->w;
+		for (int x = visible.x; x < visible.x + visible.w; ++x) {
+			int source_x = source_rect->x + x - left;
+			if (source_x < 0 || source_x >= image->w) continue;
+			byte number = 0; // truecolour images have no DOS colours
+			bool visible_pixel;
+			if (source_numbers != NULL) {
+				number = source_numbers[source_y * image->w + source_x];
+				visible_pixel = number != 0;
+			} else if (image->format == SDL_PIXELFORMAT_INDEX8) {
+				number = image_pixel_to_color_number(source_row[source_x], palette_row);
+				visible_pixel = source_row[source_x] != 0;
+			} else {
+				Uint8 r, g, b, a = 0;
+				SDL_ReadSurfacePixel(image, source_x, source_y, &r, &g, &b, &a);
+				visible_pixel = a != 0;
+			}
+			if (transparent && !visible_pixel) continue;
+			target_row[x] = color >= 0 ? color : number;
+		}
+	}
+}
+
 // Copies a rectangle as 24-bit pixels, the format the filter reads.
 static SDL_Surface* copy_rect_rgb24(SDL_Surface* surface, const SDL_Rect* rect) {
 	SDL_Surface* copy = SDL_CreateSurface(rect->w, rect->h, SURFACE_FORMAT_24BPP);
@@ -3653,8 +3749,9 @@ void draw_overlay(void) {
 	}
 }
 
-// The 16 colours' dot patterns on Hercules: one byte per line & 3 (PRINCE.EXE 1.0's table, file 0x1D07D).
-static const byte herc_patterns[16][4] = {
+// The 16 colours' patterns on CGA and Hercules: one byte per line & 3 with 4 pixels of 2 bits (PRINCE.EXE 1.0's table,
+// file 0x1D07D).
+static const byte color_patterns[16][4] = {
 	{0x00, 0x00, 0x00, 0x00}, {0x66, 0x99, 0x66, 0x99}, {0xEE, 0xBB, 0xEE, 0xBB}, {0xDD, 0x77, 0xDD, 0x77},
 	{0x33, 0xCC, 0x33, 0xCC}, {0x44, 0x11, 0x44, 0x11}, {0x88, 0x22, 0x88, 0x22}, {0x55, 0xAA, 0x55, 0xAA},
 	{0x66, 0x66, 0x66, 0x66}, {0x55, 0x55, 0x55, 0x55}, {0xAA, 0xFF, 0xAA, 0xFF}, {0xBB, 0xBB, 0xBB, 0xBB},
@@ -3708,7 +3805,7 @@ static void draw_herc_dots(SDL_Surface* source, int width, int height, SDL_Surfa
 			if (r == g && g == b && r <= 3) {
 				dots = r;
 			} else {
-				byte pattern = herc_patterns[nearest_hc_color(r, g, b)][(top + y) & 3];
+				byte pattern = color_patterns[nearest_hc_color(r, g, b)][(top + y) & 3];
 				dots = ((pattern >> (7 - (dot_x & 7))) & 1) << 1 | ((pattern >> (6 - (dot_x & 7))) & 1);
 			}
 			for (int dot = 0; dot < 2; ++dot) {
@@ -3747,6 +3844,17 @@ SDL_Surface* make_herc_image(SDL_Surface* surface) {
 	return image;
 }
 
+// Vsync is only on for a flash and its removal, and for the update that repeats each of them:
+// without it, the repeat could replace the picture in the middle of a refresh.
+static int vsync_updates_left = 0;
+
+static void present_screen(void) {
+	SDL_RenderPresent(renderer_);
+	if (vsync_updates_left > 0 && --vsync_updates_left == 0) {
+		SDL_SetRenderVSync(renderer_, 0);
+	}
+}
+
 void update_screen() {
 	draw_overlay();
 	SDL_Surface* surface = get_final_surface();
@@ -3761,7 +3869,7 @@ void update_screen() {
 		// 4:3 shows the card's whole screen, as on its monitor; otherwise the picture fills the window.
 		SDL_FRect picture = {HERC_LEFT, HERC_TOP, 640, 200};
 		SDL_RenderTexture(renderer_, herc_texture, use_correct_aspect_ratio ? NULL : &picture, NULL);
-		SDL_RenderPresent(renderer_);
+		present_screen();
 		return;
 	}
 	init_scaling();
@@ -3783,7 +3891,7 @@ void update_screen() {
 	}
 	SDL_RenderClear(renderer_);
 	SDL_RenderTexture(renderer_, target_texture, NULL, NULL);
-	SDL_RenderPresent(renderer_);
+	present_screen();
 }
 
 // seg009:9289
@@ -3798,7 +3906,40 @@ void set_pal_arr(int start, int count, const rgb_type* array) {
 	}
 }
 
-rgb_type palette[256];
+// Until the game sets a colour, it is the VGA BIOS's default one. The shadow shows some of those.
+rgb_type palette[256] = {
+	{0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}, // set_hc_pal()
+	{0, 0, 0}, {5, 5, 5}, {8, 8, 8}, {11, 11, 11}, {14, 14, 14}, {17, 17, 17}, {20, 20, 20}, {24, 24, 24},
+	{28, 28, 28}, {32, 32, 32}, {36, 36, 36}, {40, 40, 40}, {45, 45, 45}, {50, 50, 50}, {56, 56, 56}, {63, 63, 63},
+	{0, 0, 63}, {16, 0, 63}, {31, 0, 63}, {47, 0, 63}, {63, 0, 63}, {63, 0, 47}, {63, 0, 31}, {63, 0, 16},
+	{63, 0, 0}, {63, 16, 0}, {63, 31, 0}, {63, 47, 0}, {63, 63, 0}, {47, 63, 0}, {31, 63, 0}, {16, 63, 0},
+	{0, 63, 0}, {0, 63, 16}, {0, 63, 31}, {0, 63, 47}, {0, 63, 63}, {0, 47, 63}, {0, 31, 63}, {0, 16, 63},
+	{31, 31, 63}, {39, 31, 63}, {47, 31, 63}, {55, 31, 63}, {63, 31, 63}, {63, 31, 55}, {63, 31, 47}, {63, 31, 39},
+	{63, 31, 31}, {63, 39, 31}, {63, 47, 31}, {63, 55, 31}, {63, 63, 31}, {55, 63, 31}, {47, 63, 31}, {39, 63, 31},
+	{31, 63, 31}, {31, 63, 39}, {31, 63, 47}, {31, 63, 55}, {31, 63, 63}, {31, 55, 63}, {31, 47, 63}, {31, 39, 63},
+	{45, 45, 63}, {49, 45, 63}, {54, 45, 63}, {58, 45, 63}, {63, 45, 63}, {63, 45, 58}, {63, 45, 54}, {63, 45, 49},
+	{63, 45, 45}, {63, 49, 45}, {63, 54, 45}, {63, 58, 45}, {63, 63, 45}, {58, 63, 45}, {54, 63, 45}, {49, 63, 45},
+	{45, 63, 45}, {45, 63, 49}, {45, 63, 54}, {45, 63, 58}, {45, 63, 63}, {45, 58, 63}, {45, 54, 63}, {45, 49, 63},
+	{0, 0, 28}, {7, 0, 28}, {14, 0, 28}, {21, 0, 28}, {28, 0, 28}, {28, 0, 21}, {28, 0, 14}, {28, 0, 7},
+	{28, 0, 0}, {28, 7, 0}, {28, 14, 0}, {28, 21, 0}, {28, 28, 0}, {21, 28, 0}, {14, 28, 0}, {7, 28, 0},
+	{0, 28, 0}, {0, 28, 7}, {0, 28, 14}, {0, 28, 21}, {0, 28, 28}, {0, 21, 28}, {0, 14, 28}, {0, 7, 28},
+	{14, 14, 28}, {17, 14, 28}, {21, 14, 28}, {24, 14, 28}, {28, 14, 28}, {28, 14, 24}, {28, 14, 21}, {28, 14, 17},
+	{28, 14, 14}, {28, 17, 14}, {28, 21, 14}, {28, 24, 14}, {28, 28, 14}, {24, 28, 14}, {21, 28, 14}, {17, 28, 14},
+	{14, 28, 14}, {14, 28, 17}, {14, 28, 21}, {14, 28, 24}, {14, 28, 28}, {14, 24, 28}, {14, 21, 28}, {14, 17, 28},
+	{20, 20, 28}, {22, 20, 28}, {24, 20, 28}, {26, 20, 28}, {28, 20, 28}, {28, 20, 26}, {28, 20, 24}, {28, 20, 22},
+	{28, 20, 20}, {28, 22, 20}, {28, 24, 20}, {28, 26, 20}, {28, 28, 20}, {26, 28, 20}, {24, 28, 20}, {22, 28, 20},
+	{20, 28, 20}, {20, 28, 22}, {20, 28, 24}, {20, 28, 26}, {20, 28, 28}, {20, 26, 28}, {20, 24, 28}, {20, 22, 28},
+	{0, 0, 16}, {4, 0, 16}, {8, 0, 16}, {12, 0, 16}, {16, 0, 16}, {16, 0, 12}, {16, 0, 8}, {16, 0, 4},
+	{16, 0, 0}, {16, 4, 0}, {16, 8, 0}, {16, 12, 0}, {16, 16, 0}, {12, 16, 0}, {8, 16, 0}, {4, 16, 0},
+	{0, 16, 0}, {0, 16, 4}, {0, 16, 8}, {0, 16, 12}, {0, 16, 16}, {0, 12, 16}, {0, 8, 16}, {0, 4, 16},
+	{8, 8, 16}, {10, 8, 16}, {12, 8, 16}, {14, 8, 16}, {16, 8, 16}, {16, 8, 14}, {16, 8, 12}, {16, 8, 10},
+	{16, 8, 8}, {16, 10, 8}, {16, 12, 8}, {16, 14, 8}, {16, 16, 8}, {14, 16, 8}, {12, 16, 8}, {10, 16, 8},
+	{8, 16, 8}, {8, 16, 10}, {8, 16, 12}, {8, 16, 14}, {8, 16, 16}, {8, 14, 16}, {8, 12, 16}, {8, 10, 16},
+	{11, 11, 16}, {12, 11, 16}, {13, 11, 16}, {15, 11, 16}, {16, 11, 16}, {16, 11, 15}, {16, 11, 13}, {16, 11, 12},
+	{16, 11, 11}, {16, 12, 11}, {16, 13, 11}, {16, 15, 11}, {16, 16, 11}, {15, 16, 11}, {13, 16, 11}, {12, 16, 11},
+	{11, 16, 11}, {11, 16, 12}, {11, 16, 13}, {11, 16, 15}, {11, 16, 16}, {11, 15, 16}, {11, 13, 16}, {11, 12, 16},
+	{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0},
+};
 
 // seg009:92DF
 void set_pal(int index, int red, int green, int blue) {
@@ -4057,13 +4198,45 @@ void method_1_blit_rect(surface_type* target_surface, surface_type* source_surfa
 		}
 	}
 	copy_text_mask(source_surface, &src_rect, target_surface, &dest_rect, blit != blitters_0_no_transp);
+	// A dialog copies the visible screen here: that is the same picture, so its numbers stay.
+	if (get_color_numbers(source_surface) != NULL) {
+		draw_color_numbers(target_surface, source_surface, &src_rect, dest_rect.x, dest_rect.y, blit != blitters_0_no_transp, -1);
+	}
 	if (!SDL_BlitSurface(source_surface, &src_rect, target_surface, &dest_rect)) {
 		sdlperror("method_1_blit_rect: SDL_BlitSurface");
 		quit(1);
 	}
 }
 
+// CGA and Hercules draw a single colour as its pattern, through the image's 2-bit pixels as a mask.
+static bool draw_mono_pattern(image_type* image, int xpos, int ypos, byte color) {
+	byte* numbers = get_color_numbers(current_target_surface);
+	if ((graphics_mode != gmCga && graphics_mode != gmHgaHerc) || numbers == NULL || image->format != SDL_PIXELFORMAT_INDEX8) {
+		return false;
+	}
+	bool one_bit = SDL_GetBooleanProperty(SDL_GetSurfaceProperties(image), ONE_BIT_PROPERTY, false);
+	SDL_Rect rect = {xpos, ypos, image->w, image->h};
+	SDL_Rect visible;
+	if (!get_visible_rect(current_target_surface, &rect, &visible)) return true;
+	for (int y = visible.y; y < visible.y + visible.h; ++y) {
+		const byte* source = (const byte*)image->pixels + (y - ypos) * image->pitch;
+		for (int x = visible.x; x < visible.x + visible.w; ++x) {
+			byte pixel = source[x - xpos];
+			if (pixel == 0) continue;
+			byte mask = one_bit || pixel < 16 ? 3 : pixel & 3; // 16 + the colour
+			byte pattern = (color_patterns[color & 15][y & 3] >> (6 - 2 * (x & 3))) & 3;
+			byte* number = numbers + y * current_target_surface->w + x;
+			*number = (*number & ~mask & 3) | (pattern & mask);
+			SDL_Color rgb = {*number, *number, *number, SDL_ALPHA_OPAQUE}; // Hercules: make_herc_screen()'s markers
+			if (graphics_mode == gmCga) rgb = cga_palettes[cga_palette][*number];
+			SDL_WriteSurfacePixel(current_target_surface, x, y, rgb.r, rgb.g, rgb.b, SDL_ALPHA_OPAQUE);
+		}
+	}
+	return true;
+}
+
 image_type* method_3_blit_mono(image_type* image, int xpos, int ypos, int blitter, byte color) {
+	if (draw_mono_pattern(image, xpos, ypos, color)) return image;
 	int w = image->w;
 	int h = image->h;
 	// SDL3: SDL_ConvertSurface from INDEX8 can fail; build the ARGB surface manually.
@@ -4110,6 +4283,7 @@ image_type* method_3_blit_mono(image_type* image, int xpos, int ypos, int blitte
 		blit_image_scaled_for_renderer(colored_image, &src_rect, current_target_surface, xpos, ypos);
 	} else {
 		SDL_Rect dest_rect = {xpos, ypos, w, h};
+		draw_color_numbers(current_target_surface, image, &src_rect, xpos, ypos, true, color);
 		if (!SDL_BlitSurface(colored_image, &src_rect, current_target_surface, &dest_rect)) {
 			sdlperror("method_3_blit_mono: SDL_BlitSurface");
 			quit(1);
@@ -4134,6 +4308,7 @@ const rect_type* method_5_rect(const rect_type* rect, int blit, byte color) {
 	uint32_t rgb_color = SDL_MapRGBA(SDL_GetPixelFormatDetails(current_target_surface->format), NULL, palette_color.r << 2, palette_color.g << 2, palette_color.b << 2, color == 0 ? SDL_ALPHA_TRANSPARENT : SDL_ALPHA_OPAQUE);
 #endif
 	clear_text_mask(current_target_surface, &dest_rect);
+	fill_color_numbers(current_target_surface, &dest_rect, color);
 	if (!safe_SDL_FillSurfaceRect(current_target_surface, &dest_rect, rgb_color)) {
 		sdlperror("method_5_rect: SDL_FillSurfaceRect");
 		quit(1);
@@ -4253,6 +4428,83 @@ void blit_xor(SDL_Surface* target_surface, SDL_Rect* dest_rect, SDL_Surface* ima
 	SDL_DestroySurface(helper_surface);
 }
 
+// Whether the image's pixels are DOS colour numbers: 1..15 in VGA, 16 + the colour in the other modes
+// (see convert_image_to_ega()); 0 is transparent.
+bool is_dos_index_image(const image_type* image) {
+	if (image == NULL || image->format != SDL_PIXELFORMAT_INDEX8 || uses_mac_graphics() || uses_snes_graphics()) {
+		return false;
+	}
+	int first_pixel = graphics_mode == gmMcgaVga ? 1 : 16;
+	int last_pixel = graphics_mode == gmMcgaVga ? 15 : 31;
+	for (int y = 0; y < image->h; ++y) {
+		const byte* row = (const byte*)image->pixels + y * image->pitch;
+		for (int x = 0; x < image->w; ++x) {
+			if (row[x] != 0 && (row[x] < first_pixel || row[x] > last_pixel)) return false;
+		}
+	}
+	return true;
+}
+
+// DOS ORs the shadow's image onto the screen, then XORs it xor_offset pixels to the right. Both work on colour
+// numbers. In VGA those include the image's palette row, which cancels out where the two overlap.
+void draw_shadow_image(image_type* image, int xpos, int ypos, int xor_offset) {
+	byte* numbers = get_color_numbers(current_target_surface);
+	SDL_Rect rect = {xpos, ypos, image->w + xor_offset, image->h};
+	SDL_Rect visible;
+	if (!get_visible_rect(current_target_surface, &rect, &visible)) return;
+
+	SDL_Color colors[256];
+	for (int i = 0; i < 256; ++i) {
+		colors[i] = (SDL_Color){palette[i].r << 2, palette[i].g << 2, palette[i].b << 2, SDL_ALPHA_OPAQUE};
+	}
+	int palette_row = get_image_palette_row(image);
+	const SDL_Palette* image_palette = SDL_GetSurfacePalette(image);
+	int first_pixel = graphics_mode == gmMcgaVga ? 0 : 16;
+	for (int i = 1; i < 16 && first_pixel + i < image_palette->ncolors; ++i) {
+		colors[palette_row * 16 + i] = image_palette->colors[first_pixel + i];
+	}
+
+	for (int y = visible.y; y < visible.y + visible.h; ++y) {
+		const byte* source = (const byte*)image->pixels + (y - ypos) * image->pitch;
+		for (int x = visible.x; x < visible.x + visible.w; ++x) {
+			int or_x = x - xpos;
+			int xor_x = or_x - xor_offset;
+			byte or_number = or_x < image->w ? image_pixel_to_color_number(source[or_x], palette_row) : 0;
+			byte xor_number = xor_x >= 0 ? image_pixel_to_color_number(source[xor_x], palette_row) : 0;
+			if (or_number == 0 && xor_number == 0) continue;
+			byte* target = numbers != NULL ? numbers + y * current_target_surface->w + x : NULL;
+			byte number = ((target != NULL ? *target : 0) | or_number) ^ xor_number;
+			if (target != NULL) *target = number;
+			SDL_Color color = colors[number];
+			SDL_WriteSurfacePixel(current_target_surface, x, y, color.r, color.g, color.b, SDL_ALPHA_OPAQUE);
+		}
+	}
+}
+
+// The SNES game adds a gray to the background instead: the walls show through the shadow, and its black outline disappears.
+// Each gray is for a part of the body, which has its own pixel values in data/snes.
+void draw_snes_shadow_image(image_type* image, int chtab_id, int xpos, int ypos) {
+	enum { cloth = 10 << 3, vest = 15 << 3, skin = 25 << 3, brightest = 31 << 3 };
+	static const byte kid_grays[16] = {0, skin, skin, skin, cloth, skin, cloth, cloth, cloth, skin, skin, skin, 0, vest, vest, skin};
+	// The fighting images have the same pixel value for the vest and the trousers.
+	static const byte fight_grays[16] = {0, skin, skin, skin, cloth, skin, cloth, cloth, cloth, skin, skin, skin, 0, skin, skin, skin};
+	const byte* grays = chtab_id == id_chtab_2_kid ? kid_grays : fight_grays;
+	SDL_Rect rect = {xpos, ypos, image->w, image->h};
+	SDL_Rect visible;
+	if (!get_visible_rect(current_target_surface, &rect, &visible)) return;
+	for (int y = visible.y; y < visible.y + visible.h; ++y) {
+		const byte* source = (const byte*)image->pixels + (y - ypos) * image->pitch;
+		for (int x = visible.x; x < visible.x + visible.w; ++x) {
+			int gray = grays[source[x - xpos] & 0x0F];
+			if (gray == 0) continue;
+			Uint8 r, g, b;
+			SDL_ReadSurfacePixel(current_target_surface, x, y, &r, &g, &b, NULL);
+			SDL_WriteSurfacePixel(current_target_surface, x, y, MIN(r + gray, brightest), MIN(g + gray, brightest),
+			                      MIN(b + gray, brightest), SDL_ALPHA_OPAQUE);
+		}
+	}
+}
+
 #ifdef USE_COLORED_TORCHES
 void draw_colored_torch(int color, SDL_Surface* image, int xpos, int ypos) {
 	if (!SDL_SetSurfaceColorKey(image, true, 0)) {
@@ -4294,6 +4546,8 @@ void draw_colored_torch(int color, SDL_Surface* image, int xpos, int ypos) {
 	SDL_UnlockSurface(colored_image);
 
 	method_6_blit_img_to_scr(colored_image, xpos, ypos, blitters_0_no_transp);
+	SDL_Rect image_rect = {0, 0, w, h};
+	draw_color_numbers(current_target_surface, image, &image_rect, xpos, ypos, false, -1);
 	SDL_DestroySurface(colored_image);
 }
 #endif
@@ -4338,6 +4592,7 @@ image_type* method_6_blit_img_to_scr(image_type* image, int xpos, int ypos, int 
 	} else {
 		SDL_SetSurfaceColorKey(image, true, 0);
 	}
+	draw_color_numbers(current_target_surface, image, &src_rect, dest_rect.x, dest_rect.y, blit != blitters_0_no_transp, -1);
 	if (get_render_scale() != 1) {
 		blit_image_scaled_for_renderer(image, &src_rect, current_target_surface, xpos, ypos);
 	} else if (!SDL_BlitSurface(image, &src_rect, current_target_surface, &dest_rect)) {
@@ -4889,6 +5144,48 @@ void reset_clip_rect() {
 	SDL_SetSurfaceClipRect(current_target_surface, NULL);
 }
 
+#ifdef USE_FLASH
+// The flash recolours only colour 0: a pixel of another black colour number stays black.
+static void restore_other_blacks(void) {
+	const byte* numbers = get_color_numbers(offscreen_surface);
+	if (numbers == NULL) return;
+	for (int y = 0; y < offscreen_surface->h; ++y) {
+		int target_y = upside_down ? offscreen_surface->h - 1 - y : y;
+		for (int x = 0; x < offscreen_surface->w; ++x) {
+			if (numbers[y * offscreen_surface->w + x] == 0) continue;
+			Uint8 r, g, b;
+			SDL_ReadSurfacePixel(offscreen_surface, x, y, &r, &g, &b, NULL);
+			if (r == 0 && g == 0 && b == 0) {
+				SDL_WriteSurfacePixel(onscreen_surface_, x, target_y, 0, 0, 0, SDL_ALPHA_OPAQUE);
+			}
+		}
+	}
+}
+
+// The line of hit points and texts below offscreen_surface's area flashes too. It is only on the screen, so it is
+// saved here during the flash.
+static void flash_bottom_line(int color, Uint32 rgb_color) {
+	static SDL_Surface* saved_line = NULL;
+	SDL_Rect rect = {0, offscreen_surface->h, onscreen_surface_->w, onscreen_surface_->h - offscreen_surface->h};
+	if (rect.h <= 0 || (saved_line == NULL && color == 0)) return;
+	if (saved_line == NULL) {
+		saved_line = SDL_CreateSurface(rect.w, rect.h, onscreen_surface_->format);
+		if (saved_line == NULL || !SDL_BlitSurface(onscreen_surface_, &rect, saved_line, NULL)) {
+			sdlperror("flash_bottom_line: save");
+			quit(1);
+		}
+		Uint32 black_key = SDL_MapRGB(SDL_GetPixelFormatDetails(saved_line->format), NULL, 0, 0, 0);
+		SDL_SetSurfaceColorKey(saved_line, true, black_key);
+	}
+	safe_SDL_FillSurfaceRect(onscreen_surface_, &rect, rgb_color);
+	SDL_BlitSurface(saved_line, NULL, onscreen_surface_, &rect);
+	if (color == 0) {
+		SDL_DestroySurface(saved_line);
+		saved_line = NULL;
+	}
+}
+#endif
+
 // seg009:1983
 void set_bg_attr(int vga_pal_index, int hc_pal_index) {
 	// stub
@@ -4914,6 +5211,10 @@ void set_bg_attr(int vga_pal_index, int hc_pal_index) {
 		rect.w = offscreen_surface->w;
 		rect.h = offscreen_surface->h;
 		rgb_type palette_color = palette[hc_pal_index];
+		// DOS takes the flash from the original 16 colors: only the blood uses the changed color 12.
+		if (graphics_mode == gmMcgaVga && !uses_mac_graphics() && !uses_snes_graphics()) {
+			palette_color = custom->vga_palette[hc_pal_index];
+		}
 		uint32_t rgb_color = SDL_MapRGB(SDL_GetPixelFormatDetails(onscreen_surface_->format), NULL, palette_color.r << 2, palette_color.g << 2, palette_color.b << 2) /*& 0xFFFFFF*/;
 		//SDL_UpdateRect(onscreen_surface_, 0, 0, 0, 0);
 		// First clear the screen with the color of the flash.
@@ -4937,11 +5238,12 @@ void set_bg_attr(int vga_pal_index, int hc_pal_index) {
 		if (upside_down) {
 			flip_screen(offscreen_surface);
 		}
+		if (hc_pal_index != 0) restore_other_blacks();
+		flash_bottom_line(hc_pal_index, rgb_color);
 		// And show it!
-		// Enable vsync for this one call to avoid a torn scanline during the flash with SDL3.
 		SDL_SetRenderVSync(renderer_, 1);
+		vsync_updates_left = 2;
 		update_screen();
-		SDL_SetRenderVSync(renderer_, 0);
 		// Give some time to show the flash.
 		//SDL_Flip(onscreen_surface_);
 //		if (hc_pal_index != 0) SDL_Delay(2*(1000/60));

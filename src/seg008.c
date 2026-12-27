@@ -128,6 +128,7 @@ static int mac_add_back_or_fore_exact(int fore, short chtab_id, int id,
 	item->physical_y = (short)(anchor_y * 2 - (has_origin ? oy : image->h) + physical_dy);
 	item->physical_clip_bottom = clip_bottom;
 	item->physical_clip_top = clip_top;
+	item->physical_clip_left = -1;
 	item->use_physical = 1;
 	if (draw_mode) draw_back_fore(fore ? 1 : 0, index);
 	(*count_ptr)++;
@@ -1166,6 +1167,10 @@ int get_tile_to_draw(int room, int column, int row, byte* ptr_tiletype, byte* pt
 		}
 	}
 #endif
+	// CGA and Hercules have only one wall front, for walls on both sides. The saved modifiers are the same in every mode.
+	if (*ptr_tiletype == tiles_20_wall && (graphics_mode == gmCga || graphics_mode == gmHgaHerc)) {
+		*ptr_modifier |= 3;
+	}
 	return *ptr_tiletype;
 }
 
@@ -1281,6 +1286,10 @@ const sbyte blueline_fram_y[] = {0, -20, -20, 0};
 const byte blueline_fram3[] = {44, 44, 45, 45};
 const byte doortop_fram_bot[] = {78, 80, 82, 0};
 
+// Physical clip top and left for the next add_backtable() entry; set before the call because draw mode draws at once.
+static int next_backtable_clip_top = -1;
+static int next_backtable_clip_left = -1;
+
 // seg008:066A
 void draw_tile_right() {
 	byte id;
@@ -1302,6 +1311,11 @@ void draw_tile_right() {
 #endif
 			if (uses_snes_graphics() && tile_left == tiles_17_level_door_right && custom->tbl_level_type[current_level] != 0) {
 				// The SNES door frame is narrower than the DOS one, which covered the wall band here; the pillar goes on top.
+				// The door was drawn from the tile on the left, so the band starts at its right edge.
+				image_type* panel = get_image(id_chtab_6_environment, 33 - 1);
+				if (panel != NULL) {
+					next_backtable_clip_left = ((draw_xh - 3) * 8 + logical_image_width(panel)) * get_render_scale();
+				}
 				add_backtable(id_chtab_6_environment, tile_table[tiles_1_floor].stripe_id, draw_xh, 0, draw_main_y - 27, blitters_2_or, 0);
 			}
 			if (id) {
@@ -1621,13 +1635,12 @@ image_type* get_image(short chtab_id, int id) {
 	return chtab->images[id];
 }
 
-// Physical clip top for the next add_backtable() entry; set before the call because draw mode draws at once.
-static int next_backtable_clip_top = -1;
-
 // seg008:10A8
 int add_backtable(short chtab_id, int id, sbyte xh, sbyte xl, int ybottom, int blit, byte peel) {
 	int clip_top = next_backtable_clip_top;
 	next_backtable_clip_top = -1;
+	int clip_left = next_backtable_clip_left;
+	next_backtable_clip_left = -1;
 	if (id == 0) {
 		return 0;
 	}
@@ -1652,6 +1665,7 @@ int add_backtable(short chtab_id, int id, sbyte xh, sbyte xl, int ybottom, int b
 	backtable_item->physical_y = 0;
 	backtable_item->physical_clip_bottom = -1;
 	backtable_item->physical_clip_top = clip_top;
+	backtable_item->physical_clip_left = clip_left;
 	if (draw_mode) {
 		draw_back_fore(0, index);
 	}
@@ -1679,6 +1693,7 @@ int add_backtable_physical(short chtab_id, int id, int physical_x, int physical_
 	item->physical_y = (short)physical_y;
 	item->physical_clip_bottom = -1;
 	item->physical_clip_top = -1;
+	item->physical_clip_left = -1;
 	item->use_physical = 1;
 	if (draw_mode) draw_back_fore(0, index);
 	++backtable_count;
@@ -1709,6 +1724,7 @@ int add_foretable(short chtab_id, int id, sbyte xh, sbyte xl, int ybottom, int b
 	foretable_item->physical_y = 0;
 	foretable_item->physical_clip_bottom = -1;
 	foretable_item->physical_clip_top = -1;
+	foretable_item->physical_clip_left = -1;
 	if (draw_mode) {
 		draw_back_fore(1, index);
 	}
@@ -1853,7 +1869,7 @@ void draw_back_fore(int which_table,int index) {
 		}
 		draw_native_image_physical_blit(image, table_entry->physical_x, table_entry->physical_y + view_dy, table_entry->blit);
 		if (clip_native) SDL_SetSurfaceClipRect(current_target_surface, &saved_clip);
-	} else if (table_entry->physical_clip_top >= 0) {
+	} else if (table_entry->physical_clip_top >= 0 || table_entry->physical_clip_left >= 0) {
 		SDL_Rect saved_clip;
 		SDL_GetSurfaceClipRect(current_target_surface, &saved_clip);
 		SDL_Rect clip = saved_clip;
@@ -1861,6 +1877,11 @@ void draw_back_fore(int which_table,int index) {
 		if (clip.y < top) {
 			clip.h = MAX(0, clip.y + clip.h - top);
 			clip.y = top;
+		}
+		int left = table_entry->physical_clip_left;
+		if (clip.x < left) {
+			clip.w = MAX(0, clip.x + clip.w - left);
+			clip.x = left;
 		}
 		SDL_SetSurfaceClipRect(current_target_surface, &clip);
 		draw_image(image, mask, table_entry->xh * 8 + table_entry->xl, table_entry->y, table_entry->blit);
@@ -1884,6 +1905,7 @@ SDL_Surface* hflip(SDL_Surface* input) {
 		sdlperror("hflip: SDL_ConvertSurface");
 		quit(1);
 	}
+	set_image_palette_row(output, get_image_palette_row(input));
 
 	SDL_SetSurfaceBlendMode(input, SDL_BLENDMODE_NONE);
 	// Temporarily turn off alpha and colorkey on input. So we overwrite the output image.
@@ -2044,6 +2066,12 @@ void draw_mid(int index) {
 		}
 	}
 	int anchor_x = xpos;
+	int shadow_xor_offset = 0;
+	if (blit == blitters_shadow && !uses_snes_graphics()) {
+		// The second pass is 1 to the right before the 280 -> 320 scaling, so it can be 2 pixels after it.
+		short logical_x = midtable_entry->xh * 8 + midtable_entry->xl;
+		shadow_xor_offset = calc_screen_x_coord(logical_x + 1) - calc_screen_x_coord(logical_x);
+	}
 	if (blit_flip) {
 		xpos -= logical_image_width(image);
 		// for this version:
@@ -2061,10 +2089,22 @@ void draw_mid(int index) {
 		draw_native_image_physical_blit(image, physical_x, physical_y, blit);
 	} else {
 		if (midtable_entry->peel) {
-			add_peel(round_xpos_to_byte(xpos, 0), round_xpos_to_byte(logical_image_width(image) + xpos, 1), ypos, logical_image_height(image));
+			add_peel(round_xpos_to_byte(xpos, 0), round_xpos_to_byte(logical_image_width(image) + xpos + shadow_xor_offset, 1), ypos, logical_image_height(image));
 		}
 		//printf("Midtable: drawing (chtab %d, image %d) at (x=%d, y=%d)\n",chtab_id,image_id,xpos,ypos); // debug
-		draw_image(image, mask, xpos, ypos, blit);
+		if (blit == blitters_shadow) {
+			if (uses_snes_graphics()) {
+				draw_snes_shadow_image(image, chtab_id, xpos, ypos);
+			} else {
+				draw_shadow_image(image, xpos, ypos, shadow_xor_offset);
+			}
+			if (need_drects) {
+				rect_type rect = {ypos, xpos, ypos + logical_image_height(image), xpos + logical_image_width(image) + shadow_xor_offset};
+				add_drect(&rect);
+			}
+		} else {
+			draw_image(image, mask, xpos, ypos, blit);
+		}
 	}
 
 	if (chtab_flip_clip[chtab_id]) {
@@ -2289,67 +2329,55 @@ void load_alter_mod(int tilepos) {
 				             (adj_tile_modif >= 50 && adj_tile_modif <= 53))))
 			#endif
 
-			if (graphics_mode != gmCga && graphics_mode != gmHgaHerc) {
-				wall_to_right = 1;
-				wall_to_left = 1;
-				int adj_tile_index, adj_tile;
-				if (tilepos % 10 == 0) {
-					if (room_L) {
-						adj_tile_index = 30*(room_L-1)+tilepos+9;
-						adj_tile = (level.fg[adj_tile_index] & 0x1F);
-						read_adj_tile_modif_in_external_room(); // only executed when fake tiles are enabled
-						wall_to_left = WALL_CONNECTION_CONDITION;
-					}
-				} else {
-					adj_tile_index = tilepos-1;
-					adj_tile = (curr_room_tiles[adj_tile_index] & 0x1F);
-					read_adj_tile_modif_in_curr_room();
+			wall_to_right = 1;
+			wall_to_left = 1;
+			int adj_tile_index, adj_tile;
+			if (tilepos % 10 == 0) {
+				if (room_L) {
+					adj_tile_index = 30*(room_L-1)+tilepos+9;
+					adj_tile = (level.fg[adj_tile_index] & 0x1F);
+					read_adj_tile_modif_in_external_room(); // only executed when fake tiles are enabled
 					wall_to_left = WALL_CONNECTION_CONDITION;
 				}
-				if (tilepos % 10 == 9) {
-					if (room_R) {
-						adj_tile_index = 30*(room_R-1)+tilepos-9;
-						adj_tile = (level.fg[adj_tile_index] & 0x1F);
-						read_adj_tile_modif_in_external_room();
-						wall_to_right = WALL_CONNECTION_CONDITION;
-					}
-				} else {
-					adj_tile_index = tilepos+1;
-					adj_tile = (curr_room_tiles[adj_tile_index] & 0x1F);
-					read_adj_tile_modif_in_curr_room();
+			} else {
+				adj_tile_index = tilepos-1;
+				adj_tile = (curr_room_tiles[adj_tile_index] & 0x1F);
+				read_adj_tile_modif_in_curr_room();
+				wall_to_left = WALL_CONNECTION_CONDITION;
+			}
+			if (tilepos % 10 == 9) {
+				if (room_R) {
+					adj_tile_index = 30*(room_R-1)+tilepos-9;
+					adj_tile = (level.fg[adj_tile_index] & 0x1F);
+					read_adj_tile_modif_in_external_room();
 					wall_to_right = WALL_CONNECTION_CONDITION;
 				}
-
-				#ifdef USE_FAKE_TILES
-				if (tiletype == tiles_1_floor || tiletype == tiles_0_empty) {
-					if (wall_to_left && wall_to_right) {
-						*curr_tile_modif = 53;
-					} else if (wall_to_left) {
-						*curr_tile_modif = 52;
-					} else if (wall_to_right) {
-						*curr_tile_modif = 51;
-					}
-					break;
-				}
-				#endif
-
-				if (wall_to_left && wall_to_right) {
-					*curr_tile_modif |= 3;
-				} else if (wall_to_left) {
-					*curr_tile_modif |= 2;
-				} else if (wall_to_right) {
-					*curr_tile_modif |= 1;
-				}
 			} else {
-				#ifdef USE_FAKE_TILES
-				// CGA sees walls on both sides of every wall; a fake wall says so in its own way.
-				if (tiletype == tiles_1_floor || tiletype == tiles_0_empty) {
+				adj_tile_index = tilepos+1;
+				adj_tile = (curr_room_tiles[adj_tile_index] & 0x1F);
+				read_adj_tile_modif_in_curr_room();
+				wall_to_right = WALL_CONNECTION_CONDITION;
+			}
+
+			#ifdef USE_FAKE_TILES
+			if (tiletype == tiles_1_floor || tiletype == tiles_0_empty) {
+				if (wall_to_left && wall_to_right) {
 					*curr_tile_modif = 53;
-					break;
+				} else if (wall_to_left) {
+					*curr_tile_modif = 52;
+				} else if (wall_to_right) {
+					*curr_tile_modif = 51;
 				}
-				#endif
-				// As the original: CGA keeps the "no stripe" bit, so palace walls draw no stray stripes.
+				break;
+			}
+			#endif
+
+			if (wall_to_left && wall_to_right) {
 				*curr_tile_modif |= 3;
+			} else if (wall_to_left) {
+				*curr_tile_modif |= 2;
+			} else if (wall_to_right) {
+				*curr_tile_modif |= 1;
 			}
 		}
 			break;
@@ -2756,6 +2784,11 @@ int compare_curr_objs(int index1,int index2) {
 	return 1;
 }
 
+static bool is_snes_shadow_image(const image_type* image, int chtab_id) {
+	return uses_snes_graphics() && image != NULL && image->format == SDL_PIXELFORMAT_INDEX8 &&
+	       (chtab_id == id_chtab_2_kid || chtab_id == id_chtab_5_guard);
+}
+
 // seg008:20CA
 void draw_objtable_item(int index) {
 	switch (load_obj_from_objtable(index)) {
@@ -2775,6 +2808,13 @@ void draw_objtable_item(int index) {
 		shadow:
 			if (united_with_shadow == 2) {
 				play_sound(sound_41_end_level_music); // united with shadow
+			}
+			image_type* shadow_image = get_image(obj_chtab, obj_id);
+			short origin_x, origin_y;
+			if (is_dos_index_image(shadow_image) || is_snes_shadow_image(shadow_image, obj_chtab) ||
+			    (mac_native_actor_chtab(obj_chtab) && get_native_image_origin(shadow_image, &origin_x, &origin_y))) {
+				add_midtable(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, blitters_shadow, 1);
+				break;
 			}
 			add_midtable(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, blitters_2_or, 1);
 			add_midtable(obj_chtab, obj_id + 1, obj_xh, obj_xl + 1, obj_y, blitters_3_xor, 1);
@@ -3267,14 +3307,14 @@ void draw_right_mark (word decal_variant, word arg1) {
 
 #ifdef USE_TWINKLING_STARS
 // The stars in the sky of the palace balconies twinkle like those of the princess's window, which the DOS game never did.
-#define STAR_ENTRY 16 // palette entries 16-18 are added to the balcony pieces: dark grey, grey, white
+#define STAR_ENTRY 16 // in VGA, palette entries 16-18 are added to the balcony pieces: dark grey, grey, white
 
 #define PROP_BALCONY_STARS "sdlpop.balcony_stars" // the piece has been set up
 
 typedef struct balcony_star_type {
 	byte piece; // 0-3: balcony images 10-13 of the environment
 	short x, y;
-	image_type* image; // NULL if this pixel is sky (a mod's other balcony)
+	image_type* image; // NULL if this pixel is not a white star (another balcony picture: SNES or a mod)
 	byte original_entry; // the pixel as drawn
 	byte color;
 } balcony_star_type;
@@ -3288,8 +3328,20 @@ static balcony_star_type balcony_stars[] = {
 #define N_BALCONY_STARS COUNT(balcony_stars)
 static byte balcony_star_frames;
 static bool balcony_stars_changed; // some star is not as drawn
-// The colours of the princess's window stars (see draw_star), as the added palette entries.
+// The colours of the princess's window stars (see draw_star).
+static const byte balcony_star_colors[] = {8, 7, 15, 15, 7}; // dark grey, grey, white
 static const byte balcony_star_entries[] = {STAR_ENTRY, STAR_ENTRY + 1, STAR_ENTRY + 2, STAR_ENTRY + 2, STAR_ENTRY + 1};
+
+static byte get_balcony_star_entry(int color) {
+	if (graphics_mode == gmMcgaVga) return balcony_star_entries[color];
+	return 16 + balcony_star_colors[color]; // the images have all 16 colours there, see convert_image_to_ega()
+}
+
+static bool is_white_entry(const SDL_Palette* palette, byte entry) {
+	if (entry >= palette->ncolors) return false;
+	SDL_Color c = palette->colors[entry];
+	return c.r >= 0xF8 && c.g >= 0xF8 && c.b >= 0xF8;
+}
 
 // A render-only random number in 0..maximum: the game's random_seed is never touched.
 static int balcony_star_random(int maximum) {
@@ -3327,7 +3379,7 @@ static void set_up_balcony_stars(void) {
 		SDL_SetBooleanProperty(SDL_GetSurfaceProperties(image), PROP_BALCONY_STARS, true);
 		SDL_Palette* image_palette = SDL_GetSurfacePalette(image);
 		if (image_palette == NULL || (image_palette->ncolors > 16 && image_palette->ncolors < STAR_ENTRY + 3)) continue;
-		if (image_palette->ncolors <= 16) {
+		if (graphics_mode == gmMcgaVga && image_palette->ncolors <= 16) {
 			// A PNG's palette has only the colours it uses: make room for the star colours.
 			SDL_Palette* larger_palette = SDL_CreatePalette(STAR_ENTRY + 3);
 			if (larger_palette == NULL) continue;
@@ -3336,7 +3388,7 @@ static void set_up_balcony_stars(void) {
 			SDL_DestroyPalette(larger_palette); // the surface keeps it
 			image_palette = SDL_GetSurfacePalette(image);
 		}
-		for (int i = 0; i < 3; ++i) {
+		for (int i = 0; i < 3 && graphics_mode == gmMcgaVga; ++i) {
 			rgb_type c = palette[dos_star_colors[i]];
 			SDL_Color color = {(Uint8)(c.r << 2), (Uint8)(c.g << 2), (Uint8)(c.b << 2), SDL_ALPHA_OPAQUE};
 			SDL_SetPaletteColors(image_palette, &color, STAR_ENTRY + i, 1);
@@ -3345,7 +3397,7 @@ static void set_up_balcony_stars(void) {
 		for (int i = 0; i < N_BALCONY_STARS; ++i) {
 			balcony_star_type* star = &balcony_stars[i];
 			byte entry = (star->x < image->w && star->y < image->h) ? ((const byte*)image->pixels)[star->y * image->pitch + star->x] : 0;
-			if (star->piece == piece && entry != 0) {
+			if (star->piece == piece && is_white_entry(image_palette, entry)) {
 				star->image = image;
 				star->original_entry = entry;
 				star->color = 2; // white, as drawn
@@ -3380,6 +3432,8 @@ static void redraw_balcony_stars(void) {
 // Called every frame: every other frame a star changes its colour, as in the princess's window.
 void twinkle_balcony_stars(void) {
 	if (uses_mac_graphics() || !custom->tbl_level_type[current_level]) return;
+	// The window stars are always white in these modes.
+	if (graphics_mode == gmCga || graphics_mode == gmHgaHerc) return;
 	bool set_up = are_balcony_stars_set_up(); // a level load replaces the pieces
 	if (!fixes->enable_twinkling_stars) {
 		// Turned off: the stars go back to how they are drawn.
@@ -3397,7 +3451,7 @@ void twinkle_balcony_stars(void) {
 	balcony_star_type* star = &balcony_stars[balcony_star_random(N_BALCONY_STARS - 1)];
 	if (star->image == NULL) return;
 	star->color = (star->color + 1) % COUNT(balcony_star_entries);
-	set_balcony_star_pixel(star, balcony_star_entries[star->color]);
+	set_balcony_star_pixel(star, get_balcony_star_entry(star->color));
 	balcony_stars_changed = true;
 	redraw_balcony_stars();
 }

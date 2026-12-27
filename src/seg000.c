@@ -167,7 +167,7 @@ void init_game_main() {
     if (graphics_mode == gmMcgaVga) {
         // Guard palettes
         guard_palettes = (byte*) load_from_opendats_alloc(10, "bin", NULL, NULL);
-        // (blood, hurt flash) #E00030 = red
+        // (blood) #E00030 = red
         set_pal(12, 0x38, 0x00, 0x0C);
         // (palace wall pattern) #C09850 = light brown
         set_pal( 6, 0x30, 0x26, 0x14);
